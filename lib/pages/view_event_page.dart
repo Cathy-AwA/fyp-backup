@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:table_calendar/table_calendar.dart';
 import '../models/event.dart';
 
 class ViewEventPage extends StatefulWidget {
   final List<Event> events;
   final Function(Event, String) onEventStatusChanged;
+  final Function(Event) onEventAdded;
 
   const ViewEventPage({
     super.key,
     required this.events,
     required this.onEventStatusChanged,
+    required this.onEventAdded,
   });
 
   @override
@@ -16,42 +19,21 @@ class ViewEventPage extends StatefulWidget {
 }
 
 class _ViewEventPageState extends State<ViewEventPage> {
-  String _searchQuery = '';
-  String _filterStatus = 'All';
-  final TextEditingController _searchController = TextEditingController();
+  CalendarFormat _calendarFormat = CalendarFormat.month;
+  DateTime _focusedDay = DateTime.now();
+  DateTime? _selectedDay;
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _selectedDay = _focusedDay;
   }
 
-  List<Event> get _filteredEvents {
-    var events = widget.events;
-
-    // Filter by status
-    if (_filterStatus != 'All') {
-      events = events.where((event) => event.status == _filterStatus).toList();
-    }
-
-    // Filter by search query
-    if (_searchQuery.isNotEmpty) {
-      events = events.where((event) {
-        return event.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-            event.folder.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-            event.status.toLowerCase().contains(_searchQuery.toLowerCase());
-      }).toList();
-    }
-
-    // Sort by deadline (TBA at the end)
-    events.sort((a, b) {
-      if (a.deadline == null && b.deadline == null) return 0;
-      if (a.deadline == null) return 1;
-      if (b.deadline == null) return -1;
-      return a.deadline!.compareTo(b.deadline!);
-    });
-
-    return events;
+  List<Event> _getEventsForDay(DateTime day) {
+    return widget.events.where((event) {
+      if (event.deadline == null) return false;
+      return isSameDay(event.deadline, day);
+    }).toList();
   }
 
   Color _eventStatusColor(Event event) {
@@ -96,6 +78,15 @@ class _ViewEventPageState extends State<ViewEventPage> {
               _buildDetailRow('Time', event.deadlineDisplay, _eventDeadlineColor(event)),
               const SizedBox(height: 8),
               _buildDetailRow('Notification', event.notificationEnabled ? 'Enabled' : 'Disabled'),
+              if (event.description != null && event.description!.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Description:',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(event.description!),
+              ],
               const SizedBox(height: 16),
               if (event.deadline != null && event.deadline!.isAfter(DateTime.now()))
                 Text(
@@ -241,8 +232,145 @@ class _ViewEventPageState extends State<ViewEventPage> {
     );
   }
 
+  void _showAddEventDialog() {
+    String eventName = '';
+    String eventFolder = 'Study';
+    DateTime? eventDateTime;
+    bool enableNotification = false;
+    String eventDescription = '';
+    final List<String> folders = ['Study', 'Work', 'Hobby'];
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Add Event'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  decoration: const InputDecoration(labelText: 'Event Name'),
+                  onChanged: (value) => eventName = value,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Text('Folder:', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButton<String>(
+                        value: folders.contains(eventFolder) ? eventFolder : folders[0],
+                        items: folders.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
+                        onChanged: (value) {
+                          if (value != null) {
+                            setDialogState(() {
+                              eventFolder = value;
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'Description (Optional)',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLines: 3,
+                  onChanged: (value) => eventDescription = value,
+                ),
+                const SizedBox(height: 8),
+                ElevatedButton(
+                  onPressed: () async {
+                    final date = await showDatePicker(
+                      context: context,
+                      initialDate: _selectedDay ?? DateTime.now(),
+                      firstDate: DateTime.now(),
+                      lastDate: DateTime(2030),
+                    );
+                    if (date != null && context.mounted) {
+                      final time = await showTimePicker(
+                        context: context,
+                        initialTime: TimeOfDay.now(),
+                      );
+                      if (time != null) {
+                        setDialogState(() {
+                          eventDateTime = DateTime(
+                            date.year,
+                            date.month,
+                            date.day,
+                            time.hour,
+                            time.minute,
+                          );
+                        });
+                      }
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: Text(
+                    eventDateTime != null
+                        ? 'Event Time: ${eventDateTime!.year}/${eventDateTime!.month.toString().padLeft(2, '0')}/${eventDateTime!.day.toString().padLeft(2, '0')} '
+                            '${eventDateTime!.hour.toString().padLeft(2, '0')}:${eventDateTime!.minute.toString().padLeft(2, '0')}'
+                        : 'Select Event Time (Optional)',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  title: const Text('Enable Notification'),
+                  value: enableNotification,
+                  contentPadding: EdgeInsets.zero,
+                  onChanged: (value) {
+                    setDialogState(() {
+                      enableNotification = value ?? false;
+                    });
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (eventName.isNotEmpty) {
+                  final newEvent = Event(
+                    title: eventName,
+                    status: 'Ongoing',
+                    deadline: eventDateTime,
+                    folder: eventFolder,
+                    notificationEnabled: enableNotification,
+                    description: eventDescription.isNotEmpty ? eventDescription : null,
+                  );
+                  widget.onEventAdded(newEvent);
+                  Navigator.pop(context);
+                  setState(() {});
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+              ),
+              child: const Text('Add Event', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final selectedDayEvents = _selectedDay != null ? _getEventsForDay(_selectedDay!) : <Event>[];
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color.fromARGB(255, 67, 195, 144),
@@ -251,91 +379,67 @@ class _ViewEventPageState extends State<ViewEventPage> {
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              children: [
-                TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: 'Search events...',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () {
-                              setState(() {
-                                _searchController.clear();
-                                _searchQuery = '';
-                              });
-                            },
-                          )
-                        : null,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onChanged: (value) {
-                    setState(() {
-                      _searchQuery = value;
-                    });
-                  },
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    const Text('Filter by Status:', style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: DropdownButton<String>(
-                        value: _filterStatus,
-                        isExpanded: true,
-                        items: const [
-                          DropdownMenuItem(value: 'All', child: Text('All')),
-                          DropdownMenuItem(value: 'Ongoing', child: Text('Ongoing')),
-                          DropdownMenuItem(value: 'Completed', child: Text('Completed')),
-                          DropdownMenuItem(value: 'Done', child: Text('Done')),
-                          DropdownMenuItem(value: 'Missed', child: Text('Missed')),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() {
-                              _filterStatus = value;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+          TableCalendar<Event>(
+            firstDay: DateTime.utc(2020, 1, 1),
+            lastDay: DateTime.utc(2030, 12, 31),
+            focusedDay: _focusedDay,
+            selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
+            calendarFormat: _calendarFormat,
+            eventLoader: _getEventsForDay,
+            startingDayOfWeek: StartingDayOfWeek.monday,
+            calendarStyle: CalendarStyle(
+              outsideDaysVisible: false,
+              todayDecoration: BoxDecoration(
+                color: Colors.blue.shade200,
+                shape: BoxShape.circle,
+              ),
+              selectedDecoration: const BoxDecoration(
+                color: Color.fromARGB(255, 67, 195, 144),
+                shape: BoxShape.circle,
+              ),
+              markerDecoration: const BoxDecoration(
+                color: Colors.red,
+                shape: BoxShape.circle,
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Total Events: ${_filteredEvents.length}',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  'Ongoing: ${_filteredEvents.where((e) => e.status == 'Ongoing').length}',
-                  style: const TextStyle(color: Colors.blue),
-                ),
-              ],
+            headerStyle: const HeaderStyle(
+              formatButtonVisible: true,
+              titleCentered: true,
+              formatButtonShowsNext: false,
             ),
+            onDaySelected: (selectedDay, focusedDay) {
+              if (!isSameDay(_selectedDay, selectedDay)) {
+                setState(() {
+                  _selectedDay = selectedDay;
+                  _focusedDay = focusedDay;
+                });
+              }
+            },
+            onFormatChanged: (format) {
+              if (_calendarFormat != format) {
+                setState(() {
+                  _calendarFormat = format;
+                });
+              }
+            },
+            onPageChanged: (focusedDay) {
+              _focusedDay = focusedDay;
+            },
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: _filteredEvents.isEmpty
-                ? const Center(child: Text('No events found'))
+            child: selectedDayEvents.isEmpty
+                ? Center(
+                    child: Text(
+                      'No events on ${_selectedDay?.month}/${_selectedDay?.day}/${_selectedDay?.year}',
+                      style: const TextStyle(color: Colors.black54),
+                    ),
+                  )
                 : ListView.builder(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: _filteredEvents.length,
+                    itemCount: selectedDayEvents.length,
                     itemBuilder: (context, index) {
-                      final event = _filteredEvents[index];
+                      final event = selectedDayEvents[index];
                       return Card(
                         elevation: 2,
                         margin: const EdgeInsets.only(bottom: 8),
@@ -432,6 +536,11 @@ class _ViewEventPageState extends State<ViewEventPage> {
                   ),
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _showAddEventDialog,
+        backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+        child: const Icon(Icons.add, color: Colors.white),
       ),
     );
   }

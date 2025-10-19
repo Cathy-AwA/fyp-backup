@@ -25,18 +25,20 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
   Task? linkedEvent;
   bool enableNotification = false;
   DateTime? notificationTime;
-  double difficultyRating = 1.0;
+  double importanceRating = 1.0;
   bool enableSubtasks = false;
   List<Map<String, dynamic>> subtasks = [];
+  String taskDescription = '';
+  String eventDescription = '';
 
   final List<String> folders = ['Study', 'Work', 'Hobby'];
   final TextEditingController _taskNameController = TextEditingController();
   final TextEditingController _eventNameController = TextEditingController();
 
-  String _mapDifficulty(double rating) {
-    if (rating <= 3) return 'Easy';
+  String _mapImportance(double rating) {
+    if (rating <= 3) return 'Low';
     if (rating <= 7) return 'Medium';
-    return 'Hard';
+    return 'High';
   }
 
   void _addSubtask() {
@@ -48,7 +50,7 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
         'deadline': null,
         'enableNotification': false,
         'notificationTime': null,
-        'difficultyRating': 1.0,
+        'importanceRating': 1.0,
       });
     });
   }
@@ -148,7 +150,7 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
                     linkedEvent = Task(
                       title: eventName,
                       deadline: eventDateTime,
-                      difficulty: 'Medium',
+                      importance: 'Medium',
                       folder: eventFolder,
                       isFYP: false,
                     );
@@ -229,7 +231,7 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
                   decoration: const InputDecoration(labelText: 'Task Name'),
                   onChanged: (value) => taskName = value,
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     const Text('Folder:', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -246,6 +248,15 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'Description (Optional)',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLines: 3,
+                  onChanged: (value) => taskDescription = value,
                 ),
                 const SizedBox(height: 4),
                 const Align(
@@ -418,14 +429,14 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
                     ),
                   ),
                 const SizedBox(height: 4),
-                const Text('Difficulty (1-10):', style: TextStyle(fontWeight: FontWeight.bold)),
+                const Text('Importance (1-10):', style: TextStyle(fontWeight: FontWeight.bold)),
                 Slider(
-                  value: difficultyRating,
+                  value: importanceRating,
                   min: 1,
                   max: 10,
                   divisions: 9,
-                  label: difficultyRating.round().toString(),
-                  onChanged: (value) => setState(() => difficultyRating = value),
+                  label: importanceRating.round().toString(),
+                  onChanged: (value) => setState(() => importanceRating = value),
                 ),
                 CheckboxListTile(
                   title: const Text('Add Subtasks'),
@@ -581,14 +592,14 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
                               ),
                             ),
                           ),
-                        const Text('Difficulty (1-10):', style: TextStyle(fontWeight: FontWeight.bold)),
+                        const Text('Importance (1-10):', style: TextStyle(fontWeight: FontWeight.bold)),
                         Slider(
-                          value: subtask['difficultyRating'],
+                          value: subtask['importanceRating'],
                           min: 1,
                           max: 10,
                           divisions: 9,
-                          label: subtask['difficultyRating'].round().toString(),
-                          onChanged: (value) => setState(() => subtask['difficultyRating'] = value),
+                          label: subtask['importanceRating'].round().toString(),
+                          onChanged: (value) => setState(() => subtask['importanceRating'] = value),
                         ),
                       ],
                     );
@@ -612,7 +623,7 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
                   decoration: const InputDecoration(labelText: 'Event Name'),
                   onChanged: (value) => taskName = value,
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     const Text('Folder:', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -629,6 +640,15 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'Description (Optional)',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLines: 3,
+                  onChanged: (value) => eventDescription = value,
                 ),
                 const SizedBox(height: 8),
                 ElevatedButton(
@@ -699,23 +719,25 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
                   deadline: selectedDeadline,
                   folder: folder,
                   notificationEnabled: enableNotification,
+                  description: eventDescription.isNotEmpty ? eventDescription : null,
                 );
                 widget.onEventAdded(newEvent);
               } else if (taskType == 'task') {
                 final newTask = Task(
                   title: taskName,
                   deadline: selectedDeadline,
-                  difficulty: _mapDifficulty(difficultyRating),
+                  importance: _mapImportance(importanceRating),
                   folder: folder,
                   isFYP: folder == 'Study',
                   notificationTime: enableNotification ? notificationTime : null,
+                  description: taskDescription.isNotEmpty ? taskDescription : null,
                   subtasks: enableSubtasks && subtasks.isNotEmpty
                       ? subtasks
                           .where((s) => s['name'].isNotEmpty)
                           .map((s) => Task(
                                 title: s['name'],
                                 deadline: s['deadlineOption'] == 'date_time' ? s['deadline'] : null,
-                                difficulty: _mapDifficulty(s['difficultyRating']),
+                                importance: _mapImportance(s['importanceRating']),
                                 folder: s['folder'],
                                 isFYP: s['folder'] == 'Study',
                                 notificationTime: s['enableNotification'] ? s['notificationTime'] : null,

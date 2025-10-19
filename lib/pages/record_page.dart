@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fl_chart/fl_chart.dart';
 import '../models/task.dart';
 import '../models/event.dart';
 
@@ -52,7 +53,7 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
     return widget.completedTasks.where((task) {
       return task.title.toLowerCase().contains(_taskSearchQuery.toLowerCase()) ||
           task.folder.toLowerCase().contains(_taskSearchQuery.toLowerCase()) ||
-          task.difficulty.toLowerCase().contains(_taskSearchQuery.toLowerCase());
+          task.importance.toLowerCase().contains(_taskSearchQuery.toLowerCase());
     }).toList();
   }
 
@@ -67,13 +68,13 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
     }).toList();
   }
 
-  Color _difficultyColor(Task task) {
-    switch (task.difficulty) {
-      case 'Hard':
+  Color _importanceColor(Task task) {
+    switch (task.importance) {
+      case 'High':
         return Colors.deepOrange;
       case 'Medium':
         return Colors.amber;
-      case 'Easy':
+      case 'Low':
       default:
         return Colors.green;
     }
@@ -97,16 +98,16 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
     String taskName = originalTask.title;
     String folder = originalTask.folder;
     DateTime? selectedDeadline = originalTask.deadline;
-    double difficultyRating = originalTask.difficulty == 'Easy' ? 2.0 : (originalTask.difficulty == 'Medium' ? 5.0 : 8.0);
+    double importanceRating = originalTask.importance == 'Low' ? 2.0 : (originalTask.importance == 'Medium' ? 5.0 : 8.0);
     bool enableNotification = originalTask.notificationTime != null;
     DateTime? notificationTime = originalTask.notificationTime;
 
     final List<String> folders = ['Study', 'Work', 'Hobby'];
 
-    String _mapDifficulty(double rating) {
-      if (rating <= 3) return 'Easy';
+    String mapImportance(double rating) {
+      if (rating <= 3) return 'Low';
       if (rating <= 7) return 'Medium';
-      return 'Hard';
+      return 'High';
     }
 
     showDialog(
@@ -185,14 +186,14 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('Difficulty (1-10):', style: TextStyle(fontWeight: FontWeight.bold)),
+                const Text('Importance (1-10):', style: TextStyle(fontWeight: FontWeight.bold)),
                 Slider(
-                  value: difficultyRating,
+                  value: importanceRating,
                   min: 1,
                   max: 10,
                   divisions: 9,
-                  label: difficultyRating.round().toString(),
-                  onChanged: (value) => setDialogState(() => difficultyRating = value),
+                  label: importanceRating.round().toString(),
+                  onChanged: (value) => setDialogState(() => importanceRating = value),
                 ),
                 CheckboxListTile(
                   title: const Text('Enable Notification'),
@@ -257,7 +258,7 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                   final modifiedTask = Task(
                     title: taskName,
                     deadline: selectedDeadline,
-                    difficulty: _mapDifficulty(difficultyRating),
+                    importance: mapImportance(importanceRating),
                     folder: folder,
                     isFYP: folder == 'Study',
                     notificationTime: enableNotification ? notificationTime : null,
@@ -406,8 +407,52 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
     );
   }
 
+  Map<String, int> _getCategoryStats() {
+    Map<String, int> stats = {};
+    for (var task in widget.completedTasks) {
+      stats[task.folder] = (stats[task.folder] ?? 0) + 1;
+    }
+    return stats;
+  }
+
+  String _formatDuration(int? minutes) {
+    if (minutes == null) return 'N/A';
+    if (minutes < 60) return '${minutes}m';
+    final hours = minutes ~/ 60;
+    final mins = minutes % 60;
+    return '${hours}h ${mins}m';
+  }
+
+  List<PieChartSectionData> _buildPieChartSections(Map<String, int> categoryStats) {
+    final colors = {
+      'Study': Colors.blue,
+      'Work': Colors.orange,
+      'Hobby': Colors.green,
+    };
+
+    return categoryStats.entries.map((entry) {
+      final total = categoryStats.values.reduce((a, b) => a + b);
+      final percentage = (entry.value / total * 100);
+
+      return PieChartSectionData(
+        color: colors[entry.key] ?? Colors.grey,
+        value: entry.value.toDouble(),
+        title: '${percentage.toStringAsFixed(0)}%',
+        radius: 40,
+        titleStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+        ),
+      );
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final categoryStats = _getCategoryStats();
+    final totalCompleted = widget.completedTasks.length;
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color.fromARGB(255, 67, 195, 144),
@@ -430,6 +475,66 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
           // Tasks Tab
           Column(
             children: [
+              // Statistics Section
+              Container(
+                margin: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.all(16.0),
+                decoration: BoxDecoration(
+                  color: Colors.grey[100],
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade300),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Task Statistics',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Total Completed: $totalCompleted',
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                              const SizedBox(height: 4),
+                              ...categoryStats.entries.map((entry) => Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  '${entry.key}: ${entry.value} (${(entry.value / totalCompleted * 100).toStringAsFixed(1)}%)',
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              )),
+                            ],
+                          ),
+                        ),
+                        // Pie Chart
+                        if (categoryStats.isNotEmpty)
+                          SizedBox(
+                            width: 120,
+                            height: 120,
+                            child: PieChart(
+                              PieChartData(
+                                sectionsSpace: 2,
+                                centerSpaceRadius: 30,
+                                sections: _buildPieChartSections(categoryStats),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: TextField(
@@ -473,7 +578,7 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                             child: ListTile(
                               leading: Icon(
                                 Icons.check_circle,
-                                color: _difficultyColor(task),
+                                color: _importanceColor(task),
                               ),
                               title: Text(
                                 task.title,
@@ -484,14 +589,24 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                               subtitle: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (task.deadline != null)
+                                  Text(
+                                    'Added: ${task.createdAt.year}/${task.createdAt.month.toString().padLeft(2, '0')}/${task.createdAt.day.toString().padLeft(2, '0')} '
+                                    '${task.createdAt.hour.toString().padLeft(2, '0')}:${task.createdAt.minute.toString().padLeft(2, '0')}',
+                                    style: const TextStyle(fontSize: 11, color: Colors.black54),
+                                  ),
+                                  if (task.completedAt != null)
                                     Text(
-                                      'Completed: ${task.deadline!.year}/${task.deadline!.month.toString().padLeft(2, '0')}/${task.deadline!.day.toString().padLeft(2, '0')} '
-                                      '${task.deadline!.hour.toString().padLeft(2, '0')}:${task.deadline!.minute.toString().padLeft(2, '0')}',
-                                      style: const TextStyle(fontSize: 12),
+                                      'Completed: ${task.completedAt!.year}/${task.completedAt!.month.toString().padLeft(2, '0')}/${task.completedAt!.day.toString().padLeft(2, '0')} '
+                                      '${task.completedAt!.hour.toString().padLeft(2, '0')}:${task.completedAt!.minute.toString().padLeft(2, '0')}',
+                                      style: const TextStyle(fontSize: 11, color: Colors.black54),
+                                    ),
+                                  if (task.timeTaken != null)
+                                    Text(
+                                      'Time taken: ${_formatDuration(task.timeTaken)}',
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.green),
                                     ),
                                   Text(
-                                    'Difficulty: ${task.difficulty} | Folder: ${task.folder}',
+                                    'Importance: ${task.importance} | Folder: ${task.folder}',
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                 ],

@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import '../models/task.dart';
 import '../models/event.dart';
 import '../widgets/add_task_dialog.dart';
+import '../services/auth_service.dart';
 import 'record_page.dart';
 import 'view_event_page.dart';
+import 'input_page.dart';
+import 'login_page.dart';
 
 class ViewTaskPage extends StatefulWidget {
   const ViewTaskPage({super.key});
@@ -13,39 +16,42 @@ class ViewTaskPage extends StatefulWidget {
 }
 
 class _ViewTaskPageState extends State<ViewTaskPage> {
+  final AuthService _authService = AuthService();
+  String _userEmail = '';
+
   final List<Task> _tasks = [
     Task(
       title: 'Finish project proposal',
       deadline: DateTime(2025, 10, 2, 23, 59),
-      difficulty: 'Hard',
+      importance: 'High',
       folder: 'Study',
       isFYP: true,
     ),
     Task(
       title: 'Review GTD principles',
       deadline: DateTime(2025, 10, 5, 18, 0),
-      difficulty: 'Medium',
+      importance: 'Medium',
       folder: 'Study',
       isFYP: true,
     ),
     Task(
       title: 'Email team',
       deadline: DateTime(2025, 10, 7, 12, 0),
-      difficulty: 'Easy',
+      importance: 'Low',
       folder: 'Work',
       isFYP: true,
     ),
     Task(
       title: 'Plan meeting',
       deadline: DateTime(2025, 10, 10, 9, 0),
-      difficulty: 'Medium',
+      importance: 'Medium',
       folder: 'Work',
       isFYP: true,
     ),
     Task(
       title: 'Programming asg 2',
       deadline: DateTime(2025, 10, 14, 23, 59),
-      difficulty: 'Medium',
+      importance: 'Medium',
       folder: 'Study',
       isFYP: false,
     ),
@@ -71,19 +77,63 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   final List<Task> _completedTasks = [];
   final List<Event> _completedEvents = [];
 
-  static const List<String> _sortOptions = ['Deadline', 'DifficultyAsc', 'DifficultyDesc'];
+  static const List<String> _sortOptions = ['Deadline', 'ImportanceAsc', 'ImportanceDesc'];
   String _sortBy = 'Deadline';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserEmail();
+  }
+
+  Future<void> _loadUserEmail() async {
+    final email = await _authService.getCurrentUserEmail();
+    setState(() {
+      _userEmail = email ?? '';
+    });
+  }
+
+  Future<void> _logout() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Logout'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await _authService.logout();
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => const LoginPage()),
+          (route) => false,
+        );
+      }
+    }
+  }
 
   List<Task> get _sortedTasks {
     final tasks = _tasks.where((task) => !task.isCompleted).toList();
     if (_sortBy == 'Deadline') {
       tasks.sort((a, b) => (a.deadline ?? DateTime(2100)).compareTo(b.deadline ?? DateTime(2100)));
-    } else if (_sortBy == 'DifficultyAsc') {
-      const difficultyOrder = {'Easy': 1, 'Medium': 2, 'Hard': 3};
-      tasks.sort((a, b) => difficultyOrder[a.difficulty]!.compareTo(difficultyOrder[b.difficulty]!));
+    } else if (_sortBy == 'ImportanceAsc') {
+      const importanceOrder = {'Low': 1, 'Medium': 2, 'High': 3};
+      tasks.sort((a, b) => importanceOrder[a.importance]!.compareTo(importanceOrder[b.importance]!));
     } else {
-      const difficultyOrder = {'Easy': 3, 'Medium': 2, 'Hard': 1};
-      tasks.sort((a, b) => difficultyOrder[a.difficulty]!.compareTo(difficultyOrder[b.difficulty]!));
+      const importanceOrder = {'Low': 3, 'Medium': 2, 'High': 1};
+      tasks.sort((a, b) => importanceOrder[a.importance]!.compareTo(importanceOrder[b.importance]!));
     }
     return tasks;
   }
@@ -91,9 +141,13 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   void _toggleTaskCompletion(Task task) {
     setState(() {
       task.isCompleted = !task.isCompleted;
-      if (task.isCompleted && !_completedTasks.contains(task)) {
-        _completedTasks.add(task);
-      } else if (!task.isCompleted) {
+      if (task.isCompleted) {
+        task.completedAt = DateTime.now();
+        if (!_completedTasks.contains(task)) {
+          _completedTasks.add(task);
+        }
+      } else {
+        task.completedAt = null;
         _completedTasks.remove(task);
       }
     });
@@ -171,6 +225,26 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         builder: (context) => ViewEventPage(
           events: _events,
           onEventStatusChanged: _onEventStatusChanged,
+          onEventAdded: (event) {
+            setState(() {
+              _events.add(event);
+            });
+          },
+        ),
+      ),
+    ).then((_) => setState(() {}));
+  }
+
+  void _navigateToInputPage() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => InputPage(
+          onTaskCreated: (task) {
+            setState(() {
+              _tasks.add(task);
+            });
+          },
         ),
       ),
     ).then((_) => setState(() {}));
@@ -198,13 +272,13 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     }
   }
 
-  Color _difficultyColor(Task task) {
-    switch (task.difficulty) {
-      case 'Hard':
+  Color _importanceColor(Task task) {
+    switch (task.importance) {
+      case 'High':
         return Colors.deepOrange;
       case 'Medium':
         return Colors.amber;
-      case 'Easy':
+      case 'Low':
       default:
         return Colors.green;
     }
@@ -235,6 +309,92 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     }
   }
 
+  void _showTaskDetails(Task task) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(task.title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildTaskDetailRow('Importance', task.importance, _importanceColor(task)),
+              const SizedBox(height: 8),
+              _buildTaskDetailRow('Folder', task.folder),
+              const SizedBox(height: 8),
+              _buildTaskDetailRow(
+                'Deadline',
+                task.deadline != null
+                    ? '${task.deadline!.year}/${task.deadline!.month.toString().padLeft(2, '0')}/${task.deadline!.day.toString().padLeft(2, '0')} '
+                        '${task.deadline!.hour.toString().padLeft(2, '0')}:${task.deadline!.minute.toString().padLeft(2, '0')}'
+                    : 'None',
+                _deadlineTextColor(task),
+              ),
+              const SizedBox(height: 8),
+              _buildTaskDetailRow('Status', task.isCompleted ? 'Completed' : 'Pending'),
+              if (task.description != null && task.description!.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Description:',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(task.description!),
+              ],
+              if (task.subtasks != null && task.subtasks!.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Subtasks:',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                ...task.subtasks!.map((subtask) => Padding(
+                      padding: const EdgeInsets.only(left: 8, top: 4),
+                      child: Row(
+                        children: [
+                          Icon(
+                            subtask.isCompleted ? Icons.check_box : Icons.check_box_outline_blank,
+                            size: 16,
+                            color: subtask.isCompleted ? Colors.green : Colors.grey,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(subtask.title)),
+                        ],
+                      ),
+                    )),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTaskDetailRow(String label, String value, [Color? valueColor]) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$label: ',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(color: valueColor ?? Colors.black),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final urgentThisWeek = _tasks.where((task) => task.deadline != null && task.deadline!.difference(DateTime.now()).inHours <= 168 && !task.isCompleted).length;
@@ -243,9 +403,23 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color.fromARGB(255, 67, 195, 144),
-        title: const Text('View Tasks', style: TextStyle(color: Colors.white)),
+        title: Column(
+          children: [
+            const Text('View Tasks', style: TextStyle(color: Colors.white)),
+            if (_userEmail.isNotEmpty)
+              Text(
+                _userEmail,
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+          ],
+        ),
         centerTitle: true,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.lightbulb_outline, color: Colors.white),
+            tooltip: 'Quick Input',
+            onPressed: _navigateToInputPage,
+          ),
           IconButton(
             icon: const Icon(Icons.event, color: Colors.white),
             tooltip: 'View Events',
@@ -255,6 +429,26 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             icon: const Icon(Icons.history, color: Colors.white),
             tooltip: 'View Records',
             onPressed: _navigateToRecordPage,
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.account_circle, color: Colors.white),
+            onSelected: (value) {
+              if (value == 'logout') {
+                _logout();
+              }
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'logout',
+                child: Row(
+                  children: const [
+                    Icon(Icons.logout, color: Colors.red),
+                    SizedBox(width: 8),
+                    Text('Logout'),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -267,8 +461,8 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               value: _sortOptions.contains(_sortBy) ? _sortBy : _sortOptions[0],
               items: const [
                 DropdownMenuItem(value: 'Deadline', child: Text('Sort by Deadline')),
-                DropdownMenuItem(value: 'DifficultyAsc', child: Text('Sort by Difficulty (Asc)')),
-                DropdownMenuItem(value: 'DifficultyDesc', child: Text('Sort by Difficulty (Desc)')),
+                DropdownMenuItem(value: 'ImportanceAsc', child: Text('Sort by Importance (Asc)')),
+                DropdownMenuItem(value: 'ImportanceDesc', child: Text('Sort by Importance (Desc)')),
               ],
               onChanged: (value) {
                 if (value != null && _sortOptions.contains(value)) {
@@ -315,6 +509,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                                         color: Colors.white,
                                         child: ListTile(
                                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                                          onTap: () => _showTaskDetails(task),
                                           leading: Checkbox(
                                             value: task.isCompleted,
                                             onChanged: (value) => _toggleTaskCompletion(task),
@@ -345,7 +540,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                                                   ),
                                                 ),
                                                 TextSpan(
-                                                  text: ' | Difficulty: ${task.difficulty} | Folder: ${task.folder}',
+                                                  text: ' | Importance: ${task.importance} | Folder: ${task.folder}',
                                                   style: const TextStyle(
                                                     color: Colors.black54,
                                                     fontSize: 14,
@@ -356,7 +551,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                                           ),
                                           trailing: Icon(
                                             Icons.circle,
-                                            color: _sortBy == 'Deadline' ? _urgencyColor(task) : _difficultyColor(task),
+                                            color: _sortBy == 'Deadline' ? _urgencyColor(task) : _importanceColor(task),
                                           ),
                                         ),
                                       ),
@@ -401,7 +596,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                                                         ),
                                                       ),
                                                       TextSpan(
-                                                        text: ' | Difficulty: ${subtask.difficulty} | Folder: ${subtask.folder}',
+                                                        text: ' | Importance: ${subtask.importance} | Folder: ${subtask.folder}',
                                                         style: const TextStyle(
                                                           color: Colors.black54,
                                                           fontSize: 12,
@@ -413,7 +608,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                                                 trailing: Icon(
                                                   Icons.circle,
                                                   size: 16,
-                                                  color: _sortBy == 'Deadline' ? _urgencyColor(subtask) : _difficultyColor(subtask),
+                                                  color: _sortBy == 'Deadline' ? _urgencyColor(subtask) : _importanceColor(subtask),
                                                 ),
                                               ),
                                             ),
@@ -428,6 +623,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                                 margin: const EdgeInsets.symmetric(vertical: 6.0),
                                 color: Colors.white,
                                 child: ListTile(
+                                  onTap: () => _showTaskDetails(task),
                                   leading: Checkbox(
                                     value: task.isCompleted,
                                     onChanged: (value) => _toggleTaskCompletion(task),
@@ -458,7 +654,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                                           ),
                                         ),
                                         TextSpan(
-                                          text: ' | Difficulty: ${task.difficulty} | Folder: ${task.folder}',
+                                          text: ' | Importance: ${task.importance} | Folder: ${task.folder}',
                                           style: const TextStyle(
                                             color: Colors.black54,
                                             fontSize: 14,
@@ -469,7 +665,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                                   ),
                                   trailing: Icon(
                                     Icons.circle,
-                                    color: _sortBy == 'Deadline' ? _urgencyColor(task) : _difficultyColor(task),
+                                    color: _sortBy == 'Deadline' ? _urgencyColor(task) : _importanceColor(task),
                                   ),
                                 ),
                               ),
@@ -513,7 +709,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                                                   ),
                                                 ),
                                                 TextSpan(
-                                                  text: ' | Difficulty: ${subtask.difficulty} | Folder: ${subtask.folder}',
+                                                  text: ' | Importance: ${subtask.importance} | Folder: ${subtask.folder}',
                                                   style: const TextStyle(
                                                     color: Colors.black54,
                                                     fontSize: 12,
@@ -525,7 +721,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                                           trailing: Icon(
                                             Icons.circle,
                                             size: 16,
-                                            color: _sortBy == 'Deadline' ? _urgencyColor(subtask) : _difficultyColor(subtask),
+                                            color: _sortBy == 'Deadline' ? _urgencyColor(subtask) : _importanceColor(subtask),
                                           ),
                                         ),
                                       ),

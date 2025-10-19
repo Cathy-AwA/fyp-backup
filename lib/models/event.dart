@@ -4,6 +4,7 @@ class Event {
   final DateTime? deadline; // null means TBA
   final String folder;
   bool notificationEnabled;
+  final String? description;
 
   Event({
     required this.title,
@@ -11,6 +12,7 @@ class Event {
     this.deadline,
     required this.folder,
     this.notificationEnabled = false,
+    this.description,
   });
 
   String get deadlineDisplay {
