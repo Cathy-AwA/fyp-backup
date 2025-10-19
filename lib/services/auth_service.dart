@@ -6,6 +6,8 @@ import 'package:google_sign_in/google_sign_in.dart';
 class AuthService {
   static const String _usersKey = 'registered_users';
   static const String _currentUserKey = 'current_user';
+  static const String _defaultEmail = 'test123@gmail.com';
+  static const String _defaultPassword = '123123123';
 
   // Initialize GoogleSignIn with web client ID and redirect URI
   final GoogleSignIn _googleSignIn = GoogleSignIn(
@@ -27,10 +29,40 @@ class AuthService {
     return hash.toString();
   }
 
+  Future<void> _ensureDefaultUser(SharedPreferences prefs) async {
+    try {
+      final usersJson = prefs.getString(_usersKey);
+      Map<String, dynamic> users = {};
+
+      if (usersJson != null) {
+        try {
+          users = Map<String, dynamic>.from(json.decode(usersJson));
+        } catch (_) {
+          users = {};
+        }
+      }
+
+      if (!users.containsKey(_defaultEmail)) {
+        users[_defaultEmail] = {
+          'email': _defaultEmail,
+          'password': _hashPassword(_defaultPassword),
+          'registeredAt': DateTime.now().toIso8601String(),
+          'isDefault': true,
+        };
+
+        await prefs.setString(_usersKey, json.encode(users));
+      }
+    } catch (_) {
+      // Ignore exceptions so login flow is not interrupted.
+    }
+  }
+
   // Register a new user
   Future<bool> register(String email, String password) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+
+      await _ensureDefaultUser(prefs);
 
       // Get existing users
       final usersJson = prefs.getString(_usersKey);
@@ -64,6 +96,8 @@ class AuthService {
   Future<bool> login(String email, String password) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+
+      await _ensureDefaultUser(prefs);
 
       // Get existing users
       final usersJson = prefs.getString(_usersKey);

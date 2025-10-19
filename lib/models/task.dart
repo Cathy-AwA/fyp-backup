@@ -1,10 +1,10 @@
 class Task {
   final String title;
   final DateTime? deadline;
-  final String importance; // 'High', 'Medium', 'Low'
-  final String folder; // e.g., 'Study', 'Work', 'Hobby'
+  final String priority; // 'P1', 'P2', 'P3', 'P4'
+  final String listName; // e.g., 'Study', 'Personal', 'Hobby'
+  final String section; // e.g., '/FYP', '/Personal Development'
   bool isCompleted;
-  final bool isFYP;
   final DateTime? notificationTime;
   final List<Task>? subtasks;
   final String? description;
@@ -22,10 +22,10 @@ class Task {
   Task({
     required this.title,
     this.deadline,
-    required this.importance,
-    required this.folder,
+    required this.priority,
+    required this.listName,
+    required this.section,
     this.isCompleted = false,
-    this.isFYP = false,
     this.notificationTime,
     this.subtasks,
     this.description,

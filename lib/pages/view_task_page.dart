@@ -17,59 +17,75 @@ class ViewTaskPage extends StatefulWidget {
 
 class _ViewTaskPageState extends State<ViewTaskPage> {
   final AuthService _authService = AuthService();
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   String _userEmail = '';
+
+  final List<String> _lists = ['Study', 'Personal', 'Hobby'];
+  String _activeList = 'Study';
+  final List<String> _sections = ['/FYP', '/Research', '/Wellness', '/Outdoors', '/Home'];
 
   final List<Task> _tasks = [
     Task(
-      title: 'Finish project proposal',
-      deadline: DateTime(2025, 10, 2, 23, 59),
-      importance: 'High',
-      folder: 'Study',
-      isFYP: true,
+      title: 'Finalize FYP progress report',
+      deadline: DateTime(2025, 10, 21, 17, 0),
+      priority: 'P1',
+      listName: 'Study',
+      section: '/FYP',
     ),
     Task(
-      title: 'Review GTD principles',
-      deadline: DateTime(2025, 10, 5, 18, 0),
-      importance: 'Medium',
-      folder: 'Study',
-      isFYP: true,
+      title: 'Prepare sprint demo slides',
+      deadline: DateTime(2025, 10, 22, 9, 0),
+      priority: 'P2',
+      listName: 'Study',
+      section: '/FYP',
     ),
     Task(
-      title: 'Email team',
-      deadline: DateTime(2025, 10, 7, 12, 0),
-      importance: 'Low',
-      folder: 'Work',
-      isFYP: true,
+      title: 'Design user testing questionnaire',
+      deadline: DateTime(2025, 10, 23, 14, 30),
+      priority: 'P2',
+      listName: 'Study',
+      section: '/Research',
     ),
     Task(
-      title: 'Plan meeting',
-      deadline: DateTime(2025, 10, 10, 9, 0),
-      importance: 'Medium',
-      folder: 'Work',
-      isFYP: true,
+      title: 'Submit personal budget review',
+      deadline: DateTime(2025, 10, 23, 20, 0),
+      priority: 'P3',
+      listName: 'Personal',
+      section: '/Home',
     ),
     Task(
-      title: 'Programming asg 2',
-      deadline: DateTime(2025, 10, 14, 23, 59),
-      importance: 'Medium',
-      folder: 'Study',
-      isFYP: false,
+      title: 'Book counseling session',
+      deadline: DateTime(2025, 10, 24, 10, 0),
+      priority: 'P2',
+      listName: 'Personal',
+      section: '/Wellness',
+    ),
+    Task(
+      title: 'Plan weekend hike',
+      deadline: DateTime(2025, 10, 26, 8, 30),
+      priority: 'P4',
+      listName: 'Hobby',
+      section: '/Outdoors',
     ),
   ];
 
   final List<Event> _events = [
     Event(
-      title: 'Project Presentation',
+      title: 'FYP rehearsal meeting',
       status: 'Ongoing',
-      deadline: DateTime(2025, 10, 15, 14, 0),
-      folder: 'Study',
+      startTime: DateTime(2025, 10, 21, 19, 0),
+      endTime: DateTime(2025, 10, 21, 20, 0),
+      listName: 'Study',
+      section: '/FYP',
       notificationEnabled: true,
     ),
     Event(
-      title: 'Team Meeting',
+      title: 'Yoga workshop with Mei',
       status: 'Ongoing',
-      deadline: null, // TBA
-      folder: 'Work',
+      startTime: DateTime(2025, 10, 25, 9, 0),
+      endTime: DateTime(2025, 10, 25, 11, 0),
+      listName: 'Personal',
+      section: '/Wellness',
       notificationEnabled: false,
     ),
   ];
@@ -77,8 +93,8 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   final List<Task> _completedTasks = [];
   final List<Event> _completedEvents = [];
 
-  static const List<String> _sortOptions = ['Deadline', 'ImportanceAsc', 'ImportanceDesc'];
-  String _sortBy = 'Deadline';
+  static const List<String> _sortOptions = ['Priority', 'Deadline'];
+  String _sortBy = 'Priority';
 
   @override
   void initState() {
@@ -125,15 +141,14 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   List<Task> get _sortedTasks {
-    final tasks = _tasks.where((task) => !task.isCompleted).toList();
-    if (_sortBy == 'Deadline') {
-      tasks.sort((a, b) => (a.deadline ?? DateTime(2100)).compareTo(b.deadline ?? DateTime(2100)));
-    } else if (_sortBy == 'ImportanceAsc') {
-      const importanceOrder = {'Low': 1, 'Medium': 2, 'High': 3};
-      tasks.sort((a, b) => importanceOrder[a.importance]!.compareTo(importanceOrder[b.importance]!));
+    final tasks = _tasks.where((task) => !task.isCompleted && task.listName == _activeList).toList();
+    if (_sortBy == 'Priority') {
+      const priorityOrder = {'P1': 1, 'P2': 2, 'P3': 3, 'P4': 4};
+      tasks.sort(
+        (a, b) => (priorityOrder[a.priority] ?? 5).compareTo(priorityOrder[b.priority] ?? 5),
+      );
     } else {
-      const importanceOrder = {'Low': 3, 'Medium': 2, 'High': 1};
-      tasks.sort((a, b) => importanceOrder[a.importance]!.compareTo(importanceOrder[b.importance]!));
+      tasks.sort((a, b) => (a.deadline ?? DateTime(2100)).compareTo(b.deadline ?? DateTime(2100)));
     }
     return tasks;
   }
@@ -207,8 +222,8 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       context,
       MaterialPageRoute(
         builder: (context) => RecordPage(
-          completedTasks: _completedTasks,
-          completedEvents: _completedEvents,
+          completedTasks: _completedTasks.where((task) => task.listName == _activeList).toList(),
+          completedEvents: _completedEvents.where((event) => event.listName == _activeList).toList(),
           onTaskReAdded: _onTaskReAdded,
           onEventReAdded: _onEventReAdded,
           onTaskModified: _onTaskModified,
@@ -223,10 +238,18 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       context,
       MaterialPageRoute(
         builder: (context) => ViewEventPage(
-          events: _events,
+          events: _events.where((event) => event.listName == _activeList).toList(),
+          currentListName: _activeList,
+          sections: List<String>.from(_sections),
+          onSectionCreated: (section) {
+            setState(() {
+              _ensureSectionExists(section);
+            });
+          },
           onEventStatusChanged: _onEventStatusChanged,
           onEventAdded: (event) {
             setState(() {
+              _ensureSectionExists(event.section);
               _events.add(event);
             });
           },
@@ -240,8 +263,16 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       context,
       MaterialPageRoute(
         builder: (context) => InputPage(
+          currentListName: _activeList,
+          sections: List<String>.from(_sections),
+          onSectionCreated: (section) {
+            setState(() {
+              _ensureSectionExists(section);
+            });
+          },
           onTaskCreated: (task) {
             setState(() {
+              _ensureSectionExists(task.section);
               _tasks.add(task);
             });
           },
@@ -272,15 +303,22 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     }
   }
 
-  Color _importanceColor(Task task) {
-    switch (task.importance) {
-      case 'High':
-        return Colors.deepOrange;
-      case 'Medium':
-        return Colors.amber;
-      case 'Low':
+  String _formatDateTime(DateTime value) {
+    return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')} '
+        '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+  }
+
+  Color _priorityColor(Task task) {
+    switch (task.priority) {
+      case 'P1':
+        return Colors.red;
+      case 'P2':
+        return Colors.orange;
+      case 'P3':
+        return Colors.blue;
+      case 'P4':
       default:
-        return Colors.green;
+        return Colors.grey;
     }
   }
 
@@ -299,9 +337,10 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   Color _eventDeadlineColor(Event event) {
-    if (event.deadline == null) return Colors.black54;
+    final deadline = event.referenceEnd;
+    if (deadline == null) return Colors.black54;
     final now = DateTime.now();
-    final diff = event.deadline!.difference(now).inHours;
+    final diff = deadline.difference(now).inHours;
     if (diff <= 168) {
       return Colors.red;
     } else {
@@ -319,9 +358,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildTaskDetailRow('Importance', task.importance, _importanceColor(task)),
+              _buildTaskDetailRow('Priority', task.priority, _priorityColor(task)),
               const SizedBox(height: 8),
-              _buildTaskDetailRow('Folder', task.folder),
+              _buildTaskDetailRow('Section', task.section),
+              const SizedBox(height: 8),
+              _buildTaskDetailRow('List', task.listName),
               const SizedBox(height: 8),
               _buildTaskDetailRow(
                 'Deadline',
@@ -397,15 +438,44 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
   @override
   Widget build(BuildContext context) {
-    final urgentThisWeek = _tasks.where((task) => task.deadline != null && task.deadline!.difference(DateTime.now()).inHours <= 168 && !task.isCompleted).length;
-    final dismissedTasks = _tasks.where((task) => task.isCompleted).length;
+    final tasksInActiveList = _sortedTasks;
+    final Map<String, List<Task>> tasksBySection = {};
+    for (final task in tasksInActiveList) {
+      tasksBySection.putIfAbsent(task.section, () => []).add(task);
+    }
+
+    final orderedSections = [
+      ..._sections.where(tasksBySection.containsKey),
+      ...tasksBySection.keys.where((section) => !_sections.contains(section)),
+    ];
+
+    final urgentThisWeek = _tasks.where((task) {
+      if (task.listName != _activeList || task.deadline == null || task.isCompleted) {
+        return false;
+      }
+      final diff = task.deadline!.difference(DateTime.now()).inHours;
+      return diff >= 0 && diff <= 168;
+    }).length;
+
+    final dismissedTasks = _completedTasks.where((task) => task.listName == _activeList).length;
+    final activeEvents = _events.where((event) => event.listName == _activeList).toList();
 
     return Scaffold(
+      key: _scaffoldKey,
+      drawer: _buildListDrawer(),
       appBar: AppBar(
         backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+        leading: IconButton(
+          icon: const Icon(Icons.more_horiz, color: Colors.white),
+          tooltip: 'More detail',
+          onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+        ),
         title: Column(
           children: [
-            const Text('View Tasks', style: TextStyle(color: Colors.white)),
+            Text(
+              '$_activeList list',
+              style: const TextStyle(color: Colors.white),
+            ),
             if (_userEmail.isNotEmpty)
               Text(
                 _userEmail,
@@ -457,385 +527,72 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DropdownButton<String>(
-              value: _sortOptions.contains(_sortBy) ? _sortBy : _sortOptions[0],
-              items: const [
-                DropdownMenuItem(value: 'Deadline', child: Text('Sort by Deadline')),
-                DropdownMenuItem(value: 'ImportanceAsc', child: Text('Sort by Importance (Asc)')),
-                DropdownMenuItem(value: 'ImportanceDesc', child: Text('Sort by Importance (Desc)')),
+            Row(
+              children: [
+                Text(
+                  'Urgent this week: $urgentThisWeek',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: _navigateToRecordPage,
+                  child: Text('Completed: $dismissedTasks'),
+                ),
               ],
-              onChanged: (value) {
-                if (value != null && _sortOptions.contains(value)) {
-                  setState(() {
-                    _sortBy = value;
-                  });
-                }
-              },
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: _sortOptions.contains(_sortBy) ? _sortBy : _sortOptions.first,
+                    items: const [
+                      DropdownMenuItem(value: 'Priority', child: Text('Sort by Priority')),
+                      DropdownMenuItem(value: 'Deadline', child: Text('Sort by Deadline')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null && _sortOptions.contains(value)) {
+                        setState(() {
+                          _sortBy = value;
+                        });
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                OutlinedButton.icon(
+                  onPressed: _promptAddSection,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add section'),
+                ),
+              ],
+            ),
+            if (orderedSections.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: orderedSections.map((section) => Chip(label: Text(section))).toList(),
+              ),
+            ],
+            const SizedBox(height: 12),
             Expanded(
-              child: _sortedTasks.isEmpty
-                  ? const Center(child: Text('No tasks available'))
+              child: tasksInActiveList.isEmpty && activeEvents.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No items yet in $_activeList.',
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                    )
                   : ListView(
                       children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.grey[100],
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.green.shade100, width: 1),
-                          ),
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Padding(
-                                padding: EdgeInsets.only(left: 12, bottom: 4),
-                                child: Text(
-                                  'FYP',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                    color: Colors.green,
-                                  ),
-                                ),
-                              ),
-                              ..._sortedTasks.where((t) => t.isFYP).expand((task) => [
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(vertical: 2.0),
-                                      child: Card(
-                                        elevation: 1,
-                                        margin: EdgeInsets.zero,
-                                        color: Colors.white,
-                                        child: ListTile(
-                                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                                          onTap: () => _showTaskDetails(task),
-                                          leading: Checkbox(
-                                            value: task.isCompleted,
-                                            onChanged: (value) => _toggleTaskCompletion(task),
-                                            activeColor: Colors.black,
-                                          ),
-                                          title: Text(
-                                            task.title,
-                                            style: TextStyle(
-                                              color: Colors.black,
-                                              decoration: task.isCompleted ? TextDecoration.lineThrough : null,
-                                            ),
-                                          ),
-                                          subtitle: RichText(
-                                            text: TextSpan(
-                                              children: [
-                                                TextSpan(
-                                                  text: task.deadline != null
-                                                      ? 'Deadline: ${task.deadline!.year.toString().padLeft(4, '0')}/'
-                                                          '${task.deadline!.month.toString().padLeft(2, '0')}/'
-                                                          '${task.deadline!.day.toString().padLeft(2, '0')} '
-                                                          '${task.deadline!.hour.toString().padLeft(2, '0')}:${task.deadline!.minute.toString().padLeft(2, '0')}'
-                                                      : 'Deadline: None',
-                                                  style: TextStyle(
-                                                    color: _deadlineTextColor(task),
-                                                    decoration: TextDecoration.underline,
-                                                    decorationColor: _deadlineTextColor(task),
-                                                    fontSize: 14,
-                                                  ),
-                                                ),
-                                                TextSpan(
-                                                  text: ' | Importance: ${task.importance} | Folder: ${task.folder}',
-                                                  style: const TextStyle(
-                                                    color: Colors.black54,
-                                                    fontSize: 14,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          trailing: Icon(
-                                            Icons.circle,
-                                            color: _sortBy == 'Deadline' ? _urgencyColor(task) : _importanceColor(task),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    if (task.subtasks != null && task.subtasks!.isNotEmpty)
-                                      ...task.subtasks!.map((subtask) => Padding(
-                                            padding: const EdgeInsets.only(left: 24.0, top: 2.0, bottom: 2.0),
-                                            child: Card(
-                                              elevation: 0.5,
-                                              margin: EdgeInsets.zero,
-                                              color: Colors.grey[50],
-                                              child: ListTile(
-                                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                                                leading: Checkbox(
-                                                  value: subtask.isCompleted,
-                                                  onChanged: (value) => _toggleTaskCompletion(subtask),
-                                                  activeColor: Colors.black,
-                                                ),
-                                                title: Text(
-                                                  subtask.title,
-                                                  style: TextStyle(
-                                                    color: Colors.black,
-                                                    decoration: subtask.isCompleted ? TextDecoration.lineThrough : null,
-                                                    fontSize: 14,
-                                                  ),
-                                                ),
-                                                subtitle: RichText(
-                                                  text: TextSpan(
-                                                    children: [
-                                                      TextSpan(
-                                                        text: subtask.deadline != null
-                                                            ? 'Deadline: ${subtask.deadline!.year.toString().padLeft(4, '0')}/'
-                                                                '${subtask.deadline!.month.toString().padLeft(2, '0')}/'
-                                                                '${subtask.deadline!.day.toString().padLeft(2, '0')} '
-                                                                '${subtask.deadline!.hour.toString().padLeft(2, '0')}:${subtask.deadline!.minute.toString().padLeft(2, '0')}'
-                                                            : 'Deadline: None',
-                                                        style: TextStyle(
-                                                          color: _deadlineTextColor(subtask),
-                                                          decoration: TextDecoration.underline,
-                                                          decorationColor: _deadlineTextColor(subtask),
-                                                          fontSize: 12,
-                                                        ),
-                                                      ),
-                                                      TextSpan(
-                                                        text: ' | Importance: ${subtask.importance} | Folder: ${subtask.folder}',
-                                                        style: const TextStyle(
-                                                          color: Colors.black54,
-                                                          fontSize: 12,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                                trailing: Icon(
-                                                  Icons.circle,
-                                                  size: 16,
-                                                  color: _sortBy == 'Deadline' ? _urgencyColor(subtask) : _importanceColor(subtask),
-                                                ),
-                                              ),
-                                            ),
-                                          )),
-                                  ]),
-                            ],
-                          ),
-                        ),
-                        ..._sortedTasks.where((t) => !t.isFYP).expand((task) => [
-                              Card(
-                                elevation: 2,
-                                margin: const EdgeInsets.symmetric(vertical: 6.0),
-                                color: Colors.white,
-                                child: ListTile(
-                                  onTap: () => _showTaskDetails(task),
-                                  leading: Checkbox(
-                                    value: task.isCompleted,
-                                    onChanged: (value) => _toggleTaskCompletion(task),
-                                    activeColor: Colors.black,
-                                  ),
-                                  title: Text(
-                                    task.title,
-                                    style: TextStyle(
-                                      color: Colors.black,
-                                      decoration: task.isCompleted ? TextDecoration.lineThrough : null,
-                                    ),
-                                  ),
-                                  subtitle: RichText(
-                                    text: TextSpan(
-                                      children: [
-                                        TextSpan(
-                                          text: task.deadline != null
-                                              ? 'Deadline: ${task.deadline!.year.toString().padLeft(4, '0')}/'
-                                                  '${task.deadline!.month.toString().padLeft(2, '0')}/'
-                                                  '${task.deadline!.day.toString().padLeft(2, '0')} '
-                                                  '${task.deadline!.hour.toString().padLeft(2, '0')}:${task.deadline!.minute.toString().padLeft(2, '0')}'
-                                              : 'Deadline: None',
-                                          style: TextStyle(
-                                            color: _deadlineTextColor(task),
-                                            decoration: TextDecoration.underline,
-                                            decorationColor: _deadlineTextColor(task),
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                        TextSpan(
-                                          text: ' | Importance: ${task.importance} | Folder: ${task.folder}',
-                                          style: const TextStyle(
-                                            color: Colors.black54,
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  trailing: Icon(
-                                    Icons.circle,
-                                    color: _sortBy == 'Deadline' ? _urgencyColor(task) : _importanceColor(task),
-                                  ),
-                                ),
-                              ),
-                              if (task.subtasks != null && task.subtasks!.isNotEmpty)
-                                ...task.subtasks!.map((subtask) => Padding(
-                                      padding: const EdgeInsets.only(left: 24.0, top: 2.0, bottom: 2.0),
-                                      child: Card(
-                                        elevation: 0.5,
-                                        margin: EdgeInsets.zero,
-                                        color: Colors.grey[50],
-                                        child: ListTile(
-                                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                                          leading: Checkbox(
-                                            value: subtask.isCompleted,
-                                            onChanged: (value) => _toggleTaskCompletion(subtask),
-                                            activeColor: Colors.black,
-                                          ),
-                                          title: Text(
-                                            subtask.title,
-                                            style: TextStyle(
-                                              color: Colors.black,
-                                              decoration: subtask.isCompleted ? TextDecoration.lineThrough : null,
-                                              fontSize: 14,
-                                            ),
-                                          ),
-                                          subtitle: RichText(
-                                            text: TextSpan(
-                                              children: [
-                                                TextSpan(
-                                                  text: subtask.deadline != null
-                                                      ? 'Deadline: ${subtask.deadline!.year.toString().padLeft(4, '0')}/'
-                                                          '${subtask.deadline!.month.toString().padLeft(2, '0')}/'
-                                                          '${subtask.deadline!.day.toString().padLeft(2, '0')} '
-                                                          '${subtask.deadline!.hour.toString().padLeft(2, '0')}:${subtask.deadline!.minute.toString().padLeft(2, '0')}'
-                                                      : 'Deadline: None',
-                                                  style: TextStyle(
-                                                    color: _deadlineTextColor(subtask),
-                                                    decoration: TextDecoration.underline,
-                                                    decorationColor: _deadlineTextColor(subtask),
-                                                    fontSize: 12,
-                                                  ),
-                                                ),
-                                                TextSpan(
-                                                  text: ' | Importance: ${subtask.importance} | Folder: ${subtask.folder}',
-                                                  style: const TextStyle(
-                                                    color: Colors.black54,
-                                                    fontSize: 12,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          trailing: Icon(
-                                            Icons.circle,
-                                            size: 16,
-                                            color: _sortBy == 'Deadline' ? _urgencyColor(subtask) : _importanceColor(subtask),
-                                          ),
-                                        ),
-                                      ),
-                                    )),
-                            ]),
+                        for (final section in orderedSections)
+                          _buildSectionBlock(section, tasksBySection[section]!),
                         const SizedBox(height: 16),
-                        // Events Section
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.blue[50],
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.blue.shade100, width: 1),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'EVENTS',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                  color: Colors.blue,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              if (_events.isEmpty)
-                                const Padding(
-                                  padding: EdgeInsets.all(8.0),
-                                  child: Text('No events', style: TextStyle(color: Colors.black54)),
-                                )
-                              else
-                                ..._events.map((event) => Padding(
-                                      padding: const EdgeInsets.symmetric(vertical: 2.0),
-                                      child: Card(
-                                        elevation: 1,
-                                        margin: EdgeInsets.zero,
-                                        color: Colors.white,
-                                        child: ListTile(
-                                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                                          leading: Icon(
-                                            Icons.event,
-                                            color: _eventStatusColor(event),
-                                          ),
-                                          title: Text(
-                                            event.title,
-                                            style: const TextStyle(
-                                              color: Colors.black,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                          subtitle: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                'Deadline: ${event.deadlineDisplay}',
-                                                style: TextStyle(
-                                                  color: _eventDeadlineColor(event),
-                                                  fontSize: 14,
-                                                ),
-                                              ),
-                                              Text(
-                                                'Status: ${event.status} | Folder: ${event.folder} | Notification: ${event.notificationEnabled ? "On" : "Off"}',
-                                                style: const TextStyle(
-                                                  color: Colors.black54,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          trailing: DropdownButton<String>(
-                                            value: event.status,
-                                            underline: Container(),
-                                            items: const [
-                                              DropdownMenuItem(value: 'Ongoing', child: Text('Ongoing')),
-                                              DropdownMenuItem(value: 'Completed', child: Text('Completed')),
-                                              DropdownMenuItem(value: 'Done', child: Text('Done')),
-                                              DropdownMenuItem(value: 'Missed', child: Text('Missed')),
-                                            ],
-                                            onChanged: (value) {
-                                              if (value != null) {
-                                                _onEventStatusChanged(event, value);
-                                              }
-                                            },
-                                          ),
-                                        ),
-                                      ),
-                                    )),
-                            ],
-                          ),
-                        ),
+                        _buildEventBlock(activeEvents),
                       ],
                     ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Total Tasks: ${_sortedTasks.length}'),
-                  Text('Urgent Tasks (<1 Week): $urgentThisWeek'),
-                  const SizedBox(height: 8),
-                  GestureDetector(
-                    onTap: _navigateToRecordPage,
-                    child: Text(
-                      'You have $dismissedTasks dismissed tasks, check here',
-                      style: const TextStyle(
-                        color: Colors.blue,
-                        decoration: TextDecoration.underline,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ),
           ],
         ),
@@ -848,18 +605,391 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     );
   }
 
+  void _ensureSectionExists(String section) {
+    final trimmed = section.trim();
+    if (trimmed.isEmpty) return;
+    if (!_sections.contains(trimmed)) {
+      _sections.add(trimmed);
+    }
+  }
+
+  void _ensureListExists(String listName) {
+    final trimmed = listName.trim();
+    if (trimmed.isEmpty) return;
+    if (!_lists.contains(trimmed)) {
+      _lists.add(trimmed);
+    }
+  }
+
+  Future<void> _promptAddSection() async {
+    final result = await _askForName(
+      title: 'Create section',
+      label: 'Section name',
+      hint: '/FYP',
+    );
+    if (result != null) {
+      setState(() {
+        _ensureSectionExists(result);
+      });
+    }
+  }
+
+  Future<String?> _askForName({required String title, required String label, String? hint}) async {
+    final controller = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || value.trim().isEmpty) {
+      return null;
+    }
+    return value.trim();
+  }
+
+  Drawer _buildListDrawer() {
+    return Drawer(
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Lists',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final listName in _lists)
+                    ListTile(
+                      title: Text(listName),
+                      selected: listName == _activeList,
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        setState(() {
+                          _activeList = listName;
+                        });
+                      },
+                    ),
+                ],
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('Add list'),
+              onTap: () async {
+                final newList = await _askForName(
+                  title: 'Create list',
+                  label: 'List name',
+                );
+                if (newList != null) {
+                  setState(() {
+                    _ensureListExists(newList);
+                    _activeList = newList;
+                  });
+                  if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  }
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionBlock(String section, List<Task> tasks) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.grey[100],
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.green.shade100, width: 1),
+      ),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                section,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  color: Colors.green,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${tasks.length} task${tasks.length == 1 ? '' : 's'}',
+                style: const TextStyle(color: Colors.black54),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final task in tasks) ...[
+            _buildTaskTile(task),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTaskTile(Task task) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Card(
+          elevation: 1,
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          child: ListTile(
+            onTap: () => _showTaskDetails(task),
+            leading: Checkbox(
+              value: task.isCompleted,
+              onChanged: (_) => _toggleTaskCompletion(task),
+              activeColor: Colors.black,
+            ),
+            title: Text(
+              task.title,
+              style: TextStyle(
+                color: Colors.black,
+                decoration: task.isCompleted ? TextDecoration.lineThrough : null,
+              ),
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  task.deadline != null ? 'Deadline: ${_formatDateTime(task.deadline!)}' : 'Deadline: None',
+                  style: TextStyle(
+                    color: _deadlineTextColor(task),
+                    fontSize: 13,
+                  ),
+                ),
+                Text(
+                  'Priority: ${task.priority}',
+                  style: TextStyle(
+                    color: _priorityColor(task),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (task.description != null && task.description!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      task.description!,
+                      style: const TextStyle(
+                        color: Colors.black54,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: _priorityColor(task).withOpacity(0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                task.priority,
+                style: TextStyle(
+                  color: _priorityColor(task),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (task.subtasks != null && task.subtasks!.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 16, bottom: 4),
+            child: Column(
+              children: task.subtasks!.map(_buildSubtaskTile).toList(),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSubtaskTile(Task subtask) {
+    return Card(
+      elevation: 0.5,
+      margin: const EdgeInsets.symmetric(vertical: 2),
+      color: Colors.grey[50],
+      child: ListTile(
+        leading: Checkbox(
+          value: subtask.isCompleted,
+          onChanged: (_) => _toggleTaskCompletion(subtask),
+          activeColor: Colors.black,
+        ),
+        title: Text(
+          subtask.title,
+          style: TextStyle(
+            color: Colors.black,
+            decoration: subtask.isCompleted ? TextDecoration.lineThrough : null,
+            fontSize: 14,
+          ),
+        ),
+        subtitle: Text(
+          subtask.deadline != null ? 'Deadline: ${_formatDateTime(subtask.deadline!)}' : 'Deadline: None',
+          style: TextStyle(
+            color: _deadlineTextColor(subtask),
+            fontSize: 12,
+          ),
+        ),
+        trailing: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: _priorityColor(subtask).withOpacity(0.12),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            subtask.priority,
+            style: TextStyle(
+              color: _priorityColor(subtask),
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEventBlock(List<Event> events) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.blue[50],
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.blue.shade100, width: 1),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Events',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+              color: Colors.blue,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (events.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(8.0),
+              child: Text('No events', style: TextStyle(color: Colors.black54)),
+            )
+          else
+            ...events.map(
+              (event) => Card(
+                elevation: 1,
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                child: ListTile(
+                  leading: Icon(
+                    Icons.event,
+                    color: _eventStatusColor(event),
+                  ),
+                  title: Text(
+                    event.title,
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'When: ${event.timeRangeDisplay}',
+                        style: TextStyle(
+                          color: _eventDeadlineColor(event),
+                          fontSize: 13,
+                        ),
+                      ),
+                      Text(
+                        'Section: ${event.section} | Notification: ${event.notificationEnabled ? \"On\" : \"Off\"}',
+                        style: const TextStyle(
+                          color: Colors.black54,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                  trailing: DropdownButton<String>(
+                    value: event.status,
+                    underline: Container(),
+                    items: const [
+                      DropdownMenuItem(value: 'Ongoing', child: Text('Ongoing')),
+                      DropdownMenuItem(value: 'Completed', child: Text('Completed')),
+                      DropdownMenuItem(value: 'Done', child: Text('Done')),
+                      DropdownMenuItem(value: 'Missed', child: Text('Missed')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        _onEventStatusChanged(event, value);
+                      }
+                    },
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   void _showAddDialog(BuildContext context) {
     showDialog(
       context: context,
       builder: (context) => AddTaskDialog(
         onTaskAdded: (task) {
           setState(() {
+            _ensureSectionExists(task.section);
             _tasks.add(task);
           });
         },
         onEventAdded: (event) {
           setState(() {
+            _ensureSectionExists(event.section);
             _events.add(event);
+          });
+        },
+        currentListName: _activeList,
+        availableSections: List<String>.from(_sections),
+        onSectionCreated: (section) {
+          setState(() {
+            _ensureSectionExists(section);
           });
         },
       ),

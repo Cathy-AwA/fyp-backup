@@ -1,23 +1,45 @@
 class Event {
   final String title;
   String status; // 'Completed', 'Ongoing', 'Done', 'Missed'
-  final DateTime? deadline; // null means TBA
-  final String folder;
+  final DateTime? startTime;
+  final DateTime? endTime;
+  final String listName;
+  final String section;
   bool notificationEnabled;
   final String? description;
 
   Event({
     required this.title,
     this.status = 'Ongoing',
-    this.deadline,
-    required this.folder,
+    this.startTime,
+    this.endTime,
+    required this.listName,
+    required this.section,
     this.notificationEnabled = false,
     this.description,
   });
 
-  String get deadlineDisplay {
-    if (deadline == null) return 'TBA, TBA';
-    return '${deadline!.year}/${deadline!.month.toString().padLeft(2, '0')}/${deadline!.day.toString().padLeft(2, '0')} '
-        '${deadline!.hour.toString().padLeft(2, '0')}:${deadline!.minute.toString().padLeft(2, '0')}';
+  bool get hasDuration => startTime != null && endTime != null;
+
+  String get timeRangeDisplay {
+    if (startTime == null && endTime == null) {
+      return 'TBA';
+    }
+    if (startTime != null && endTime != null) {
+      final start = _formatDateTime(startTime!);
+      final end = _formatDateTime(endTime!);
+      return '$start - $end';
+    }
+    if (startTime != null) {
+      return '${_formatDateTime(startTime!)} (start)';
+    }
+    return '${_formatDateTime(endTime!)} (end)';
+  }
+
+  DateTime? get referenceEnd => endTime ?? startTime;
+
+  String _formatDateTime(DateTime value) {
+    return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')} '
+        '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
   }
 }

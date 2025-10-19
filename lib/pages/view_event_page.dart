@@ -4,12 +4,18 @@ import '../models/event.dart';
 
 class ViewEventPage extends StatefulWidget {
   final List<Event> events;
+  final String currentListName;
+  final List<String> sections;
+  final ValueChanged<String> onSectionCreated;
   final Function(Event, String) onEventStatusChanged;
   final Function(Event) onEventAdded;
 
   const ViewEventPage({
     super.key,
     required this.events,
+    required this.currentListName,
+    required this.sections,
+    required this.onSectionCreated,
     required this.onEventStatusChanged,
     required this.onEventAdded,
   });
@@ -22,18 +28,67 @@ class _ViewEventPageState extends State<ViewEventPage> {
   CalendarFormat _calendarFormat = CalendarFormat.month;
   DateTime _focusedDay = DateTime.now();
   DateTime? _selectedDay;
+  late List<String> _availableSections;
 
   @override
   void initState() {
     super.initState();
     _selectedDay = _focusedDay;
+    _availableSections = [...widget.sections];
   }
 
   List<Event> _getEventsForDay(DateTime day) {
     return widget.events.where((event) {
-      if (event.deadline == null) return false;
-      return isSameDay(event.deadline, day);
+      final start = event.startTime;
+      final end = event.endTime;
+      if (start == null && end == null) return false;
+
+      final rangeStart = DateTime(
+        (start ?? end)!.year,
+        (start ?? end)!.month,
+        (start ?? end)!.day,
+      );
+
+      final rangeEnd = DateTime(
+        (end ?? start)!.year,
+        (end ?? start)!.month,
+        (end ?? start)!.day,
+      );
+
+      final targetDay = DateTime(day.year, day.month, day.day);
+      return !targetDay.isBefore(rangeStart) && !targetDay.isAfter(rangeEnd);
     }).toList();
+  }
+
+  Future<DateTime?> _pickDateTime(DateTime? initial) async {
+    final now = DateTime.now();
+    final initialDate = initial ?? now;
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(now.year + 5),
+    );
+    if (!mounted || date == null) return initial;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initialDate),
+    );
+    if (!mounted || time == null) return initial;
+
+    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  }
+
+  void _registerSection(String section) {
+    final trimmed = section.trim();
+    if (trimmed.isEmpty) return;
+    if (!_availableSections.contains(trimmed)) {
+      setState(() {
+        _availableSections.add(trimmed);
+      });
+      widget.onSectionCreated(trimmed);
+    }
   }
 
   Color _eventStatusColor(Event event) {
@@ -51,9 +106,10 @@ class _ViewEventPageState extends State<ViewEventPage> {
   }
 
   Color _eventDeadlineColor(Event event) {
-    if (event.deadline == null) return Colors.black54;
+    final deadline = event.referenceEnd;
+    if (deadline == null) return Colors.black54;
     final now = DateTime.now();
-    final diff = event.deadline!.difference(now).inHours;
+    final diff = deadline.difference(now).inHours;
     if (diff <= 168) {
       return Colors.red;
     } else {
@@ -73,9 +129,11 @@ class _ViewEventPageState extends State<ViewEventPage> {
             children: [
               _buildDetailRow('Status', event.status, _eventStatusColor(event)),
               const SizedBox(height: 8),
-              _buildDetailRow('Folder', event.folder),
+              _buildDetailRow('List', event.listName),
               const SizedBox(height: 8),
-              _buildDetailRow('Time', event.deadlineDisplay, _eventDeadlineColor(event)),
+              _buildDetailRow('Section', event.section),
+              const SizedBox(height: 8),
+              _buildDetailRow('Time', event.timeRangeDisplay, _eventDeadlineColor(event)),
               const SizedBox(height: 8),
               _buildDetailRow('Notification', event.notificationEnabled ? 'Enabled' : 'Disabled'),
               if (event.description != null && event.description!.isNotEmpty) ...[
@@ -88,9 +146,9 @@ class _ViewEventPageState extends State<ViewEventPage> {
                 Text(event.description!),
               ],
               const SizedBox(height: 16),
-              if (event.deadline != null && event.deadline!.isAfter(DateTime.now()))
+              if (event.referenceEnd != null && event.referenceEnd!.isAfter(DateTime.now()))
                 Text(
-                  'Time remaining: ${_getTimeRemaining(event.deadline!)}',
+                  'Time remaining: ${_getTimeRemaining(event.referenceEnd!)}',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
@@ -234,104 +292,182 @@ class _ViewEventPageState extends State<ViewEventPage> {
 
   void _showAddEventDialog() {
     String eventName = '';
-    String eventFolder = 'Study';
-    DateTime? eventDateTime;
+    DateTime? startTime;
+    DateTime? endTime;
     bool enableNotification = false;
     String eventDescription = '';
-    final List<String> folders = ['Study', 'Work', 'Hobby'];
+    String? selectedSection = _availableSections.isNotEmpty ? _availableSections.first : null;
+    String? validationMessage;
+    final TextEditingController sectionController = TextEditingController(text: selectedSection ?? '');
 
     showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Add Event'),
+          title: Text('Add Event (${widget.currentListName})'),
           content: SingleChildScrollView(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
-                  decoration: const InputDecoration(labelText: 'Event Name'),
-                  onChanged: (value) => eventName = value,
+                  decoration: const InputDecoration(
+                    labelText: 'Event name',
+                    hintText: 'Sprint review rehearsal',
+                  ),
+                  onChanged: (value) {
+                    setDialogState(() {
+                      eventName = value;
+                      validationMessage = null;
+                    });
+                  },
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Section',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    const Text('Folder:', style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: DropdownButton<String>(
-                        value: folders.contains(eventFolder) ? eventFolder : folders[0],
-                        items: folders.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() {
-                              eventFolder = value;
-                            });
-                          }
+                    for (final section in _availableSections)
+                      ChoiceChip(
+                        label: Text(section),
+                        selected: selectedSection == section,
+                        onSelected: (value) {
+                          if (!value) return;
+                          setDialogState(() {
+                            selectedSection = section;
+                            sectionController.text = section;
+                            validationMessage = null;
+                          });
                         },
                       ),
+                    ActionChip(
+                      label: const Text('Add section'),
+                      avatar: const Icon(Icons.add),
+                      onPressed: () async {
+                        final controller = TextEditingController();
+                        final newSection = await showDialog<String>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: const Text('Create section'),
+                            content: TextField(
+                              controller: controller,
+                              decoration: const InputDecoration(
+                                labelText: 'Section name',
+                                hintText: '/FYP',
+                              ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context),
+                                child: const Text('Cancel'),
+                              ),
+                              ElevatedButton(
+                                onPressed: () => Navigator.pop(context, controller.text.trim()),
+                                child: const Text('Add'),
+                              ),
+                            ],
+                          ),
+                        );
+                        controller.dispose();
+                        if (newSection != null && newSection.trim().isNotEmpty) {
+                          setDialogState(() {
+                            selectedSection = newSection.trim();
+                            sectionController.text = selectedSection!;
+                            validationMessage = null;
+                          });
+                          _registerSection(newSection);
+                        }
+                      },
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 TextField(
+                  controller: sectionController,
                   decoration: const InputDecoration(
-                    labelText: 'Description (Optional)',
+                    labelText: 'Section (type to customise)',
+                    hintText: '/FYP milestones',
+                  ),
+                  onChanged: (_) {
+                    setDialogState(() {
+                      validationMessage = null;
+                    });
+                  },
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final result = await _pickDateTime(startTime);
+                    if (!mounted) return;
+                    setDialogState(() {
+                      startTime = result;
+                      validationMessage = null;
+                    });
+                  },
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(
+                    startTime != null ? 'Start: ${_formatDateTime(startTime!)}' : 'Select start time',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final result = await _pickDateTime(endTime);
+                    if (!mounted) return;
+                    setDialogState(() {
+                      endTime = result;
+                      validationMessage = null;
+                    });
+                  },
+                  icon: const Icon(Icons.flag),
+                  label: Text(
+                    endTime != null ? 'End: ${_formatDateTime(endTime!)}' : 'Select end time',
+                  ),
+                ),
+                if (startTime != null && endTime != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Duration: ${endTime!.difference(startTime!).inMinutes} minutes',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'Description (optional)',
                     border: OutlineInputBorder(),
                   ),
                   maxLines: 3,
-                  onChanged: (value) => eventDescription = value,
-                ),
-                const SizedBox(height: 8),
-                ElevatedButton(
-                  onPressed: () async {
-                    final date = await showDatePicker(
-                      context: context,
-                      initialDate: _selectedDay ?? DateTime.now(),
-                      firstDate: DateTime.now(),
-                      lastDate: DateTime(2030),
-                    );
-                    if (date != null && context.mounted) {
-                      final time = await showTimePicker(
-                        context: context,
-                        initialTime: TimeOfDay.now(),
-                      );
-                      if (time != null) {
-                        setDialogState(() {
-                          eventDateTime = DateTime(
-                            date.year,
-                            date.month,
-                            date.day,
-                            time.hour,
-                            time.minute,
-                          );
-                        });
-                      }
-                    }
+                  onChanged: (value) {
+                    setDialogState(() {
+                      eventDescription = value;
+                    });
                   },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color.fromARGB(255, 67, 195, 144),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  child: Text(
-                    eventDateTime != null
-                        ? 'Event Time: ${eventDateTime!.year}/${eventDateTime!.month.toString().padLeft(2, '0')}/${eventDateTime!.day.toString().padLeft(2, '0')} '
-                            '${eventDateTime!.hour.toString().padLeft(2, '0')}:${eventDateTime!.minute.toString().padLeft(2, '0')}'
-                        : 'Select Event Time (Optional)',
-                    style: const TextStyle(color: Colors.white),
-                  ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 CheckboxListTile(
-                  title: const Text('Enable Notification'),
                   value: enableNotification,
                   contentPadding: EdgeInsets.zero,
+                  title: const Text('Enable notification'),
                   onChanged: (value) {
                     setDialogState(() {
                       enableNotification = value ?? false;
                     });
                   },
                 ),
+                if (validationMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    validationMessage!,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ],
               ],
             ),
           ),
@@ -342,19 +478,42 @@ class _ViewEventPageState extends State<ViewEventPage> {
             ),
             ElevatedButton(
               onPressed: () {
-                if (eventName.isNotEmpty) {
-                  final newEvent = Event(
-                    title: eventName,
-                    status: 'Ongoing',
-                    deadline: eventDateTime,
-                    folder: eventFolder,
-                    notificationEnabled: enableNotification,
-                    description: eventDescription.isNotEmpty ? eventDescription : null,
-                  );
-                  widget.onEventAdded(newEvent);
-                  Navigator.pop(context);
-                  setState(() {});
+                final sectionName = sectionController.text.trim().isNotEmpty
+                    ? sectionController.text.trim()
+                    : (selectedSection ?? '');
+                if (eventName.trim().isEmpty) {
+                  setDialogState(() => validationMessage = 'Please give this event a name.');
+                  return;
                 }
+                if (sectionName.isEmpty) {
+                  setDialogState(() => validationMessage = 'Choose or create a section.');
+                  return;
+                }
+                if (startTime == null || endTime == null) {
+                  setDialogState(() => validationMessage = 'Please choose both start and end time.');
+                  return;
+                }
+                if (!startTime!.isBefore(endTime!)) {
+                  setDialogState(() => validationMessage = 'End time must be after start time.');
+                  return;
+                }
+
+                _registerSection(sectionName);
+
+                final newEvent = Event(
+                  title: eventName.trim(),
+                  status: 'Ongoing',
+                  startTime: startTime,
+                  endTime: endTime,
+                  listName: widget.currentListName,
+                  section: sectionName,
+                  notificationEnabled: enableNotification,
+                  description: eventDescription.trim().isEmpty ? null : eventDescription.trim(),
+                );
+
+                widget.onEventAdded(newEvent);
+                Navigator.pop(context);
+                setState(() {});
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color.fromARGB(255, 67, 195, 144),
@@ -364,8 +523,10 @@ class _ViewEventPageState extends State<ViewEventPage> {
           ],
         ),
       ),
-    );
+    ).whenComplete(sectionController.dispose);
   }
+
+
 
   @override
   Widget build(BuildContext context) {
