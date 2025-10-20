@@ -3,7 +3,7 @@ class Task {
   final DateTime? deadline;
   final String? priority; // 'P1', 'P2', 'P3', 'P4'
   final String listName; // e.g., 'Study', 'Personal', 'Hobby'
-  final String section; // e.g., '/FYP', '/Personal Development'
+  final String section; // e.g., 'FYP', 'Personal Development'
   bool isCompleted;
   final DateTime? notificationTime;
   final List<Task>? subtasks;

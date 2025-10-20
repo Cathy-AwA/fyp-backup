@@ -229,7 +229,7 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
           controller: _sectionController,
           decoration: const InputDecoration(
             labelText: 'Section name',
-            hintText: 'Type a section, e.g. /FYP',
+            hintText: 'Type a section, e.g. FYP',
             border: OutlineInputBorder(),
           ),
           onChanged: (value) {

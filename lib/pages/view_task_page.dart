@@ -23,11 +23,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   final List<String> _lists = ['Study', 'Personal', 'Hobby'];
   String _activeList = 'Study';
   final List<String> _sections = [
-    '/FYP',
-    '/Research',
-    '/Wellness',
-    '/Outdoors',
-    '/Home',
+    'FYP',
+    'Research',
+    'Wellness',
+    'Outdoors',
+    'Home',
   ];
 
   final List<Task> _tasks = [
@@ -36,38 +36,38 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       deadline: DateTime(2025, 10, 20, 10, 0),
       priority: 'P1',
       listName: 'Study',
-      section: '/FYP',
+      section: 'FYP',
     ),
     Task(
       title: 'Finalize FYP progress report',
       deadline: DateTime(2025, 10, 21, 17, 0),
       priority: 'P1',
       listName: 'Study',
-      section: '/FYP',
+      section: 'FYP',
     ),
     Task(
       title: 'Prepare sprint demo slides',
       deadline: DateTime(2025, 10, 22, 9, 0),
       priority: 'P2',
       listName: 'Study',
-      section: '/FYP',
+      section: 'FYP',
     ),
     Task(
       title: 'Draft interview summary',
       deadline: DateTime(2025, 10, 22, 18, 0),
       priority: 'P2',
       listName: 'Study',
-      section: '/FYP',
+      section: 'FYP',
       subtasks: [
         Task(
           title: 'Transcribe mentor feedback audio',
           listName: 'Study',
-          section: '/FYP',
+          section: 'FYP',
         ),
         Task(
           title: 'Highlight action items for sprint demo',
           listName: 'Study',
-          section: '/FYP',
+          section: 'FYP',
         ),
       ],
     ),
@@ -76,21 +76,21 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       deadline: DateTime(2025, 10, 23, 14, 30),
       priority: 'P2',
       listName: 'Study',
-      section: '/Research',
+      section: 'Research',
     ),
     Task(
       title: 'Submit personal budget review',
       deadline: DateTime(2025, 10, 24, 20, 0),
       priority: 'P3',
       listName: 'Personal',
-      section: '/Home',
+      section: 'Home',
     ),
     Task(
       title: 'Plan weekend hike',
       deadline: DateTime(2025, 10, 27, 8, 30),
       priority: 'P4',
       listName: 'Hobby',
-      section: '/Outdoors',
+      section: 'Outdoors',
     ),
   ];
 
@@ -101,7 +101,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       startTime: DateTime(2025, 10, 21, 19, 0),
       endTime: DateTime(2025, 10, 21, 20, 0),
       listName: 'Study',
-      section: '/FYP',
+      section: 'FYP',
       notificationEnabled: true,
     ),
     Event(
@@ -110,7 +110,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       startTime: DateTime(2025, 10, 25, 9, 0),
       endTime: DateTime(2025, 10, 25, 11, 0),
       listName: 'Personal',
-      section: '/Wellness',
+      section: 'Wellness',
       notificationEnabled: false,
     ),
     Event(
@@ -119,7 +119,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       startTime: DateTime(2025, 10, 27, 13, 0),
       endTime: DateTime(2025, 10, 27, 15, 0),
       listName: 'Study',
-      section: '/Research',
+      section: 'Research',
       notificationEnabled: true,
     ),
   ];
@@ -684,7 +684,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     final result = await _askForName(
       title: 'Create section',
       label: 'Section name',
-      hint: '/FYP',
+      hint: 'FYP',
     );
     if (result != null) {
       setState(() {

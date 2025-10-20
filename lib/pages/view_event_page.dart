@@ -282,7 +282,7 @@ class _ViewEventPageState extends State<ViewEventPage> {
                               controller: controller,
                               decoration: const InputDecoration(
                                 labelText: 'Section name',
-                                hintText: '/FYP',
+                                hintText: 'FYP',
                               ),
                             ),
                             actions: [
@@ -319,7 +319,7 @@ class _ViewEventPageState extends State<ViewEventPage> {
                   controller: sectionController,
                   decoration: const InputDecoration(
                     labelText: 'Section (type to customise)',
-                    hintText: '/FYP milestones',
+                    hintText: 'FYP milestones',
                   ),
                   onChanged: (_) {
                     setDialogState(() {
