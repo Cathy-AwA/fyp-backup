@@ -1,7 +1,7 @@
 class Task {
   final String title;
   final DateTime? deadline;
-  final String priority; // 'P1', 'P2', 'P3', 'P4'
+  final String? priority; // 'P1', 'P2', 'P3', 'P4'
   final String listName; // e.g., 'Study', 'Personal', 'Hobby'
   final String section; // e.g., '/FYP', '/Personal Development'
   bool isCompleted;
@@ -22,7 +22,7 @@ class Task {
   Task({
     required this.title,
     this.deadline,
-    required this.priority,
+    this.priority,
     required this.listName,
     required this.section,
     this.isCompleted = false,

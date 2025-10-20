@@ -7,7 +7,6 @@ class ViewEventPage extends StatefulWidget {
   final String currentListName;
   final List<String> sections;
   final ValueChanged<String> onSectionCreated;
-  final Function(Event, String) onEventStatusChanged;
   final Function(Event) onEventAdded;
 
   const ViewEventPage({
@@ -16,7 +15,6 @@ class ViewEventPage extends StatefulWidget {
     required this.currentListName,
     required this.sections,
     required this.onSectionCreated,
-    required this.onEventStatusChanged,
     required this.onEventAdded,
   });
 
@@ -117,6 +115,11 @@ class _ViewEventPageState extends State<ViewEventPage> {
     }
   }
 
+  String _formatDateTime(DateTime value) {
+    return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')} '
+        '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+  }
+
   void _showEventDetails(Event event) {
     showDialog(
       context: context,
@@ -133,10 +136,18 @@ class _ViewEventPageState extends State<ViewEventPage> {
               const SizedBox(height: 8),
               _buildDetailRow('Section', event.section),
               const SizedBox(height: 8),
-              _buildDetailRow('Time', event.timeRangeDisplay, _eventDeadlineColor(event)),
+              _buildDetailRow(
+                'Time',
+                event.timeRangeDisplay,
+                _eventDeadlineColor(event),
+              ),
               const SizedBox(height: 8),
-              _buildDetailRow('Notification', event.notificationEnabled ? 'Enabled' : 'Disabled'),
-              if (event.description != null && event.description!.isNotEmpty) ...[
+              _buildDetailRow(
+                'Notification',
+                event.notificationEnabled ? 'Enabled' : 'Disabled',
+              ),
+              if (event.description != null &&
+                  event.description!.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 const Text(
                   'Description:',
@@ -146,7 +157,8 @@ class _ViewEventPageState extends State<ViewEventPage> {
                 Text(event.description!),
               ],
               const SizedBox(height: 16),
-              if (event.referenceEnd != null && event.referenceEnd!.isAfter(DateTime.now()))
+              if (event.referenceEnd != null &&
+                  event.referenceEnd!.isAfter(DateTime.now()))
                 Text(
                   'Time remaining: ${_getTimeRemaining(event.referenceEnd!)}',
                   style: const TextStyle(
@@ -162,16 +174,6 @@ class _ViewEventPageState extends State<ViewEventPage> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Close'),
           ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _showChangeStatusDialog(event);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color.fromARGB(255, 67, 195, 144),
-            ),
-            child: const Text('Change Status', style: TextStyle(color: Colors.white)),
-          ),
         ],
       ),
     );
@@ -181,10 +183,7 @@ class _ViewEventPageState extends State<ViewEventPage> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '$label: ',
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
+        Text('$label: ', style: const TextStyle(fontWeight: FontWeight.bold)),
         Expanded(
           child: Text(
             value,
@@ -214,91 +213,19 @@ class _ViewEventPageState extends State<ViewEventPage> {
     }
   }
 
-  void _showChangeStatusDialog(Event event) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Change Status'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: const Text('Ongoing'),
-              leading: Radio<String>(
-                value: 'Ongoing',
-                groupValue: event.status,
-                onChanged: (value) {
-                  if (value != null) {
-                    widget.onEventStatusChanged(event, value);
-                    Navigator.pop(context);
-                    setState(() {});
-                  }
-                },
-              ),
-            ),
-            ListTile(
-              title: const Text('Completed'),
-              leading: Radio<String>(
-                value: 'Completed',
-                groupValue: event.status,
-                onChanged: (value) {
-                  if (value != null) {
-                    widget.onEventStatusChanged(event, value);
-                    Navigator.pop(context);
-                    setState(() {});
-                  }
-                },
-              ),
-            ),
-            ListTile(
-              title: const Text('Done'),
-              leading: Radio<String>(
-                value: 'Done',
-                groupValue: event.status,
-                onChanged: (value) {
-                  if (value != null) {
-                    widget.onEventStatusChanged(event, value);
-                    Navigator.pop(context);
-                    setState(() {});
-                  }
-                },
-              ),
-            ),
-            ListTile(
-              title: const Text('Missed'),
-              leading: Radio<String>(
-                value: 'Missed',
-                groupValue: event.status,
-                onChanged: (value) {
-                  if (value != null) {
-                    widget.onEventStatusChanged(event, value);
-                    Navigator.pop(context);
-                    setState(() {});
-                  }
-                },
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _showAddEventDialog() {
     String eventName = '';
     DateTime? startTime;
     DateTime? endTime;
     bool enableNotification = false;
     String eventDescription = '';
-    String? selectedSection = _availableSections.isNotEmpty ? _availableSections.first : null;
+    String? selectedSection = _availableSections.isNotEmpty
+        ? _availableSections.first
+        : null;
     String? validationMessage;
-    final TextEditingController sectionController = TextEditingController(text: selectedSection ?? '');
+    final TextEditingController sectionController = TextEditingController(
+      text: selectedSection ?? '',
+    );
 
     showDialog(
       context: context,
@@ -323,10 +250,7 @@ class _ViewEventPageState extends State<ViewEventPage> {
                   },
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  'Section',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+                Text('Section', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -367,14 +291,18 @@ class _ViewEventPageState extends State<ViewEventPage> {
                                 child: const Text('Cancel'),
                               ),
                               ElevatedButton(
-                                onPressed: () => Navigator.pop(context, controller.text.trim()),
+                                onPressed: () => Navigator.pop(
+                                  context,
+                                  controller.text.trim(),
+                                ),
                                 child: const Text('Add'),
                               ),
                             ],
                           ),
                         );
                         controller.dispose();
-                        if (newSection != null && newSection.trim().isNotEmpty) {
+                        if (newSection != null &&
+                            newSection.trim().isNotEmpty) {
                           setDialogState(() {
                             selectedSection = newSection.trim();
                             sectionController.text = selectedSection!;
@@ -411,7 +339,9 @@ class _ViewEventPageState extends State<ViewEventPage> {
                   },
                   icon: const Icon(Icons.play_arrow),
                   label: Text(
-                    startTime != null ? 'Start: ${_formatDateTime(startTime!)}' : 'Select start time',
+                    startTime != null
+                        ? 'Start: ${_formatDateTime(startTime!)}'
+                        : 'Select start time',
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -426,7 +356,9 @@ class _ViewEventPageState extends State<ViewEventPage> {
                   },
                   icon: const Icon(Icons.flag),
                   label: Text(
-                    endTime != null ? 'End: ${_formatDateTime(endTime!)}' : 'Select end time',
+                    endTime != null
+                        ? 'End: ${_formatDateTime(endTime!)}'
+                        : 'Select end time',
                   ),
                 ),
                 if (startTime != null && endTime != null)
@@ -465,7 +397,9 @@ class _ViewEventPageState extends State<ViewEventPage> {
                   const SizedBox(height: 12),
                   Text(
                     validationMessage!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ],
               ],
@@ -482,19 +416,29 @@ class _ViewEventPageState extends State<ViewEventPage> {
                     ? sectionController.text.trim()
                     : (selectedSection ?? '');
                 if (eventName.trim().isEmpty) {
-                  setDialogState(() => validationMessage = 'Please give this event a name.');
+                  setDialogState(
+                    () => validationMessage = 'Please give this event a name.',
+                  );
                   return;
                 }
                 if (sectionName.isEmpty) {
-                  setDialogState(() => validationMessage = 'Choose or create a section.');
+                  setDialogState(
+                    () => validationMessage = 'Choose or create a section.',
+                  );
                   return;
                 }
                 if (startTime == null || endTime == null) {
-                  setDialogState(() => validationMessage = 'Please choose both start and end time.');
+                  setDialogState(
+                    () => validationMessage =
+                        'Please choose both start and end time.',
+                  );
                   return;
                 }
                 if (!startTime!.isBefore(endTime!)) {
-                  setDialogState(() => validationMessage = 'End time must be after start time.');
+                  setDialogState(
+                    () => validationMessage =
+                        'End time must be after start time.',
+                  );
                   return;
                 }
 
@@ -508,7 +452,9 @@ class _ViewEventPageState extends State<ViewEventPage> {
                   listName: widget.currentListName,
                   section: sectionName,
                   notificationEnabled: enableNotification,
-                  description: eventDescription.trim().isEmpty ? null : eventDescription.trim(),
+                  description: eventDescription.trim().isEmpty
+                      ? null
+                      : eventDescription.trim(),
                 );
 
                 widget.onEventAdded(newEvent);
@@ -518,7 +464,10 @@ class _ViewEventPageState extends State<ViewEventPage> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color.fromARGB(255, 67, 195, 144),
               ),
-              child: const Text('Add Event', style: TextStyle(color: Colors.white)),
+              child: const Text(
+                'Add Event',
+                style: TextStyle(color: Colors.white),
+              ),
             ),
           ],
         ),
@@ -526,11 +475,11 @@ class _ViewEventPageState extends State<ViewEventPage> {
     ).whenComplete(sectionController.dispose);
   }
 
-
-
   @override
   Widget build(BuildContext context) {
-    final selectedDayEvents = _selectedDay != null ? _getEventsForDay(_selectedDay!) : <Event>[];
+    final selectedDayEvents = _selectedDay != null
+        ? _getEventsForDay(_selectedDay!)
+        : <Event>[];
 
     return Scaffold(
       appBar: AppBar(
@@ -623,7 +572,7 @@ class _ViewEventPageState extends State<ViewEventPage> {
                             children: [
                               const SizedBox(height: 4),
                               Text(
-                                'Time: ${event.deadlineDisplay}',
+                                'Time: ${event.timeRangeDisplay}',
                                 style: TextStyle(
                                   color: _eventDeadlineColor(event),
                                   fontSize: 13,
@@ -633,9 +582,14 @@ class _ViewEventPageState extends State<ViewEventPage> {
                               Row(
                                 children: [
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
                                     decoration: BoxDecoration(
-                                      color: _eventStatusColor(event).withOpacity(0.2),
+                                      color: _eventStatusColor(
+                                        event,
+                                      ).withValues(alpha: 0.2),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(
@@ -649,7 +603,7 @@ class _ViewEventPageState extends State<ViewEventPage> {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Folder: ${event.folder}',
+                                    'Section: ${event.section}',
                                     style: const TextStyle(
                                       color: Colors.black54,
                                       fontSize: 12,
@@ -659,37 +613,10 @@ class _ViewEventPageState extends State<ViewEventPage> {
                               ),
                             ],
                           ),
-                          trailing: PopupMenuButton<String>(
-                            icon: const Icon(Icons.more_vert),
-                            onSelected: (value) {
-                              if (value == 'details') {
-                                _showEventDetails(event);
-                              } else if (value == 'status') {
-                                _showChangeStatusDialog(event);
-                              }
-                            },
-                            itemBuilder: (context) => [
-                              const PopupMenuItem(
-                                value: 'details',
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.info_outline, size: 20),
-                                    SizedBox(width: 8),
-                                    Text('View Details'),
-                                  ],
-                                ),
-                              ),
-                              const PopupMenuItem(
-                                value: 'status',
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.edit, size: 20),
-                                    SizedBox(width: 8),
-                                    Text('Change Status'),
-                                  ],
-                                ),
-                              ),
-                            ],
+                          trailing: IconButton(
+                            icon: const Icon(Icons.info_outline),
+                            tooltip: 'Event details',
+                            onPressed: () => _showEventDetails(event),
                           ),
                         ),
                       );
@@ -702,6 +629,61 @@ class _ViewEventPageState extends State<ViewEventPage> {
         onPressed: _showAddEventDialog,
         backgroundColor: const Color.fromARGB(255, 67, 195, 144),
         child: const Icon(Icons.add, color: Colors.white),
+      ),
+      bottomNavigationBar: _buildBottomNavigation(context),
+    );
+  }
+
+  Widget _buildBottomNavigation(BuildContext context) {
+    final primaryColor = const Color.fromARGB(255, 67, 195, 144);
+    final baseStyle = ElevatedButton.styleFrom(
+      backgroundColor: primaryColor,
+      foregroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
+    final activeStyle = ElevatedButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: primaryColor,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      side: BorderSide(color: primaryColor.withValues(alpha: 0.6)),
+    );
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () => Navigator.pop(context, 'quick_input'),
+                style: baseStyle,
+                icon: const Icon(Icons.lightbulb_outline),
+                label: const Text('Quick Input'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () {},
+                style: activeStyle,
+                icon: const Icon(Icons.event),
+                label: const Text('View Events'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () => Navigator.pop(context, 'view_tasks'),
+                style: baseStyle,
+                icon: const Icon(Icons.menu_book_outlined),
+                label: const Text('View Tasks'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

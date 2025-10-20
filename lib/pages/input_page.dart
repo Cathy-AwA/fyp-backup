@@ -25,10 +25,16 @@ class QuickIdea {
 }
 
 class InputPage extends StatefulWidget {
+  final String currentListName;
+  final List<String> sections;
+  final ValueChanged<String> onSectionCreated;
   final Function(Task) onTaskCreated;
 
   const InputPage({
     super.key,
+    required this.currentListName,
+    required this.sections,
+    required this.onSectionCreated,
     required this.onTaskCreated,
   });
 
@@ -43,9 +49,15 @@ class _InputPageState extends State<InputPage> {
   final ImagePicker _imagePicker = ImagePicker();
   final AudioRecorder _audioRecorder = AudioRecorder();
   bool _isRecording = false;
-  String? _currentRecordingPath;
   List<GmailEmail> _gmailEmails = [];
   bool _isLoadingEmails = false;
+  late List<String> _availableSections;
+
+  @override
+  void initState() {
+    super.initState();
+    _availableSections = [...widget.sections];
+  }
 
   @override
   void dispose() {
@@ -58,11 +70,13 @@ class _InputPageState extends State<InputPage> {
   void _addIdea() {
     if (_ideaController.text.trim().isNotEmpty) {
       setState(() {
-        _ideas.add(QuickIdea(
-          content: _ideaController.text.trim(),
-          createdAt: DateTime.now(),
-          type: IdeaType.text,
-        ));
+        _ideas.add(
+          QuickIdea(
+            content: _ideaController.text.trim(),
+            createdAt: DateTime.now(),
+            type: IdeaType.text,
+          ),
+        );
         _ideaController.clear();
       });
     }
@@ -79,12 +93,14 @@ class _InputPageState extends State<InputPage> {
 
       if (image != null) {
         setState(() {
-          _ideas.add(QuickIdea(
-            content: 'Image: ${image.name}',
-            createdAt: DateTime.now(),
-            type: IdeaType.image,
-            filePath: image.path,
-          ));
+          _ideas.add(
+            QuickIdea(
+              content: 'Image: ${image.name}',
+              createdAt: DateTime.now(),
+              type: IdeaType.image,
+              filePath: image.path,
+            ),
+          );
         });
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -94,9 +110,9 @@ class _InputPageState extends State<InputPage> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error picking image: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error picking image: $e')));
       }
     }
   }
@@ -112,12 +128,14 @@ class _InputPageState extends State<InputPage> {
 
       if (photo != null) {
         setState(() {
-          _ideas.add(QuickIdea(
-            content: 'Photo: ${photo.name}',
-            createdAt: DateTime.now(),
-            type: IdeaType.image,
-            filePath: photo.path,
-          ));
+          _ideas.add(
+            QuickIdea(
+              content: 'Photo: ${photo.name}',
+              createdAt: DateTime.now(),
+              type: IdeaType.image,
+              filePath: photo.path,
+            ),
+          );
         });
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -127,9 +145,9 @@ class _InputPageState extends State<InputPage> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error taking photo: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error taking photo: $e')));
       }
     }
   }
@@ -140,19 +158,20 @@ class _InputPageState extends State<InputPage> {
       final path = await _audioRecorder.stop();
       if (path != null) {
         setState(() {
-          _ideas.add(QuickIdea(
-            content: 'Voice recording',
-            createdAt: DateTime.now(),
-            type: IdeaType.voice,
-            filePath: path,
-          ));
+          _ideas.add(
+            QuickIdea(
+              content: 'Voice recording',
+              createdAt: DateTime.now(),
+              type: IdeaType.voice,
+              filePath: path,
+            ),
+          );
           _isRecording = false;
-          _currentRecordingPath = null;
         });
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Recording saved!')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Recording saved!')));
         }
       }
     } else {
@@ -160,7 +179,8 @@ class _InputPageState extends State<InputPage> {
       if (await Permission.microphone.request().isGranted) {
         try {
           final directory = await getApplicationDocumentsDirectory();
-          final path = '${directory.path}/recording_${DateTime.now().millisecondsSinceEpoch}.m4a';
+          final path =
+              '${directory.path}/recording_${DateTime.now().millisecondsSinceEpoch}.m4a';
 
           await _audioRecorder.start(
             const RecordConfig(encoder: AudioEncoder.aacLc),
@@ -169,7 +189,6 @@ class _InputPageState extends State<InputPage> {
 
           setState(() {
             _isRecording = true;
-            _currentRecordingPath = path;
           });
 
           if (mounted) {
@@ -215,19 +234,21 @@ class _InputPageState extends State<InputPage> {
     }
 
     setState(() {
-      _ideas.add(QuickIdea(
-        content: 'Email: $email',
-        createdAt: DateTime.now(),
-        type: IdeaType.email,
-      ));
+      _ideas.add(
+        QuickIdea(
+          content: 'Email: $email',
+          createdAt: DateTime.now(),
+          type: IdeaType.email,
+        ),
+      );
       _emailController.clear();
     });
 
     if (mounted) {
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Email contact added!')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Email contact added!')));
     }
   }
 
@@ -239,9 +260,9 @@ class _InputPageState extends State<InputPage> {
           _emailController.text = email;
         });
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Fetched email: $email')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Fetched email: $email')));
         }
       } else {
         if (mounted) {
@@ -252,9 +273,9 @@ class _InputPageState extends State<InputPage> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
   }
@@ -289,9 +310,9 @@ class _InputPageState extends State<InputPage> {
         _isLoadingEmails = false;
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error fetching emails: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error fetching emails: $e')));
       }
     }
   }
@@ -311,10 +332,7 @@ class _InputPageState extends State<InputPage> {
                 children: [
                   const Text(
                     'Recent Gmail Emails',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close),
@@ -337,18 +355,11 @@ class _InputPageState extends State<InputPage> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(
-                          Icons.inbox,
-                          size: 64,
-                          color: Colors.grey,
-                        ),
+                        const Icon(Icons.inbox, size: 64, color: Colors.grey),
                         const SizedBox(height: 16),
                         const Text(
                           'No emails loaded',
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: Colors.grey,
-                          ),
+                          style: TextStyle(fontSize: 16, color: Colors.grey),
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
@@ -356,7 +367,12 @@ class _InputPageState extends State<InputPage> {
                           icon: const Icon(Icons.refresh),
                           label: const Text('Fetch Emails'),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+                            backgroundColor: const Color.fromARGB(
+                              255,
+                              67,
+                              195,
+                              144,
+                            ),
                             foregroundColor: Colors.white,
                           ),
                         ),
@@ -414,7 +430,10 @@ class _InputPageState extends State<InputPage> {
                             ],
                           ),
                           trailing: IconButton(
-                            icon: const Icon(Icons.add_task, color: Colors.green),
+                            icon: const Icon(
+                              Icons.add_task,
+                              color: Colors.green,
+                            ),
                             onPressed: () {
                               Navigator.pop(context);
                               _addEmailAsIdea(email);
@@ -446,15 +465,17 @@ class _InputPageState extends State<InputPage> {
 
   void _addEmailAsIdea(GmailEmail email) {
     setState(() {
-      _ideas.add(QuickIdea(
-        content: 'Email: ${email.subject}',
-        createdAt: DateTime.now(),
-        type: IdeaType.email,
-      ));
+      _ideas.add(
+        QuickIdea(
+          content: 'Email: ${email.subject}',
+          createdAt: DateTime.now(),
+          type: IdeaType.email,
+        ),
+      );
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Email added as idea!')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Email added as idea!')));
   }
 
   void _showEmailDialog() {
@@ -541,13 +562,18 @@ class _InputPageState extends State<InputPage> {
   }
 
   void _convertToTask(QuickIdea idea, int index) {
+    final parentContext = context;
+
     showDialog(
       context: context,
-      builder: (context) {
-        String folder = 'Study';
+      builder: (dialogContext) {
+        String selectedPriority = 'P3';
         DateTime? selectedDeadline;
-        double difficultyRating = 1.0;
-        final List<String> folders = ['Study', 'Work', 'Hobby'];
+        String? selectedSection = _availableSections.isNotEmpty
+            ? _availableSections.first
+            : null;
+        final TextEditingController sectionController = TextEditingController();
+        String? validationMessage;
 
         return StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
@@ -565,26 +591,89 @@ class _InputPageState extends State<InputPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      const Text('Folder:', style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: DropdownButton<String>(
-                          value: folders.contains(folder) ? folder : folders[0],
-                          items: folders.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
-                          onChanged: (value) {
-                            if (value != null) {
-                              setDialogState(() {
-                                folder = value;
-                              });
-                            }
-                          },
-                        ),
+                  if (_availableSections.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedSection,
+                      decoration: const InputDecoration(
+                        labelText: 'Section',
+                        border: OutlineInputBorder(),
                       ),
-                    ],
+                      items: _availableSections
+                          .map(
+                            (section) => DropdownMenuItem(
+                              value: section,
+                              child: Text(section),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        setDialogState(() {
+                          selectedSection = value;
+                          validationMessage = null;
+                        });
+                      },
+                    )
+                  else
+                    const Text(
+                      'No sections yet. Create one below to continue.',
+                      style: TextStyle(color: Colors.black54),
+                    ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: sectionController,
+                    decoration: InputDecoration(
+                      labelText: 'Create new section',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        icon: const Icon(Icons.add),
+                        onPressed: () {
+                          final newSection = sectionController.text.trim();
+                          if (newSection.isEmpty) {
+                            setDialogState(() {
+                              validationMessage =
+                                  'Section name cannot be empty.';
+                            });
+                            return;
+                          }
+                          if (!_availableSections.contains(newSection)) {
+                            setState(() {
+                              _availableSections.add(newSection);
+                            });
+                            widget.onSectionCreated(newSection);
+                          }
+                          sectionController.clear();
+                          setDialogState(() {
+                            selectedSection = newSection;
+                            validationMessage = null;
+                          });
+                        },
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedPriority,
+                    decoration: const InputDecoration(
+                      labelText: 'Priority',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const ['P1', 'P2', 'P3', 'P4']
+                        .map(
+                          (priority) => DropdownMenuItem(
+                            value: priority,
+                            child: Text(priority),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() {
+                          selectedPriority = value;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
                   ElevatedButton(
                     onPressed: () async {
                       final date = await showDatePicker(
@@ -618,58 +707,81 @@ class _InputPageState extends State<InputPage> {
                     child: Text(
                       selectedDeadline != null
                           ? 'Deadline: ${selectedDeadline!.year}/${selectedDeadline!.month.toString().padLeft(2, '0')}/${selectedDeadline!.day.toString().padLeft(2, '0')} '
-                              '${selectedDeadline!.hour.toString().padLeft(2, '0')}:${selectedDeadline!.minute.toString().padLeft(2, '0')}'
+                                '${selectedDeadline!.hour.toString().padLeft(2, '0')}:${selectedDeadline!.minute.toString().padLeft(2, '0')}'
                           : 'Select Deadline (Optional)',
                       style: const TextStyle(color: Colors.white),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  const Text('Importance (1-10):', style: TextStyle(fontWeight: FontWeight.bold)),
-                  Slider(
-                    value: difficultyRating,
-                    min: 1,
-                    max: 10,
-                    divisions: 9,
-                    label: difficultyRating.round().toString(),
-                    onChanged: (value) => setDialogState(() => difficultyRating = value),
-                  ),
+                  if (validationMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      validationMessage!,
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  sectionController.dispose();
+                },
                 child: const Text('Cancel'),
               ),
               ElevatedButton(
                 onPressed: () {
-                  String mapImportance(double rating) {
-                    if (rating <= 3) return 'Low';
-                    if (rating <= 7) return 'Medium';
-                    return 'High';
+                  final section =
+                      selectedSection ?? sectionController.text.trim();
+                  if (section.isEmpty) {
+                    setDialogState(() {
+                      validationMessage =
+                          'Please choose or create a section before creating the task.';
+                    });
+                    return;
+                  }
+
+                  if (!_availableSections.contains(section)) {
+                    setState(() {
+                      _availableSections.add(section);
+                    });
+                    widget.onSectionCreated(section);
                   }
 
                   final newTask = Task(
                     title: idea.content,
                     deadline: selectedDeadline,
-                    importance: mapImportance(difficultyRating),
-                    folder: folder,
-                    isFYP: folder == 'Study',
-                    description: 'Converted from quick idea on ${idea.createdAt.year}/${idea.createdAt.month}/${idea.createdAt.day}',
+                    priority: selectedPriority,
+                    listName: widget.currentListName,
+                    section: section,
+                    description:
+                        'Converted from quick idea on ${idea.createdAt.year}/${idea.createdAt.month}/${idea.createdAt.day}',
                   );
                   widget.onTaskCreated(newTask);
                   setState(() {
                     _ideas.removeAt(index);
                   });
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Task created successfully!')),
-                  );
+                  Navigator.of(context).pop();
+                  sectionController.dispose();
+                  if (mounted) {
+                    ScaffoldMessenger.of(parentContext).showSnackBar(
+                      const SnackBar(
+                        content: Text('Task created successfully!'),
+                      ),
+                    );
+                  }
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color.fromARGB(255, 67, 195, 144),
                 ),
-                child: const Text('Create Task', style: TextStyle(color: Colors.white)),
+                child: const Text(
+                  'Create Task',
+                  style: TextStyle(color: Colors.white),
+                ),
               ),
             ],
           ),
@@ -693,18 +805,12 @@ class _InputPageState extends State<InputPage> {
           children: [
             const Text(
               'Capture your ideas quickly',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             const Text(
               'Type in rough ideas or items that you can organize later',
-              style: TextStyle(
-                color: Colors.black54,
-                fontSize: 14,
-              ),
+              style: TextStyle(color: Colors.black54, fontSize: 14),
             ),
             const SizedBox(height: 16),
             Row(
@@ -753,13 +859,12 @@ class _InputPageState extends State<InputPage> {
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: _toggleRecording,
-                    icon: Icon(
-                      _isRecording ? Icons.stop : Icons.mic,
-                      size: 20,
-                    ),
+                    icon: Icon(_isRecording ? Icons.stop : Icons.mic, size: 20),
                     label: Text(_isRecording ? 'Stop' : 'Voice'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _isRecording ? Colors.red : Colors.orange,
+                      backgroundColor: _isRecording
+                          ? Colors.red
+                          : Colors.orange,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
@@ -801,10 +906,7 @@ class _InputPageState extends State<InputPage> {
                 child: Center(
                   child: Text(
                     'No ideas yet. Start capturing!',
-                    style: TextStyle(
-                      color: Colors.black54,
-                      fontSize: 16,
-                    ),
+                    style: TextStyle(color: Colors.black54, fontSize: 16),
                   ),
                 ),
               )
@@ -833,16 +935,17 @@ class _InputPageState extends State<InputPage> {
                         iconColor = Colors.purple;
                         break;
                       case IdeaType.text:
-                      default:
                         iconData = Icons.lightbulb_outline;
                         iconColor = Colors.amber;
+                        break;
                     }
 
                     return Card(
                       elevation: 2,
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
-                        leading: idea.type == IdeaType.image && idea.filePath != null
+                        leading:
+                            idea.type == IdeaType.image && idea.filePath != null
                             ? ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
                                 child: Image.file(
@@ -852,11 +955,7 @@ class _InputPageState extends State<InputPage> {
                                   fit: BoxFit.cover,
                                 ),
                               )
-                            : Icon(
-                                iconData,
-                                color: iconColor,
-                                size: 32,
-                              ),
+                            : Icon(iconData, color: iconColor, size: 32),
                         title: Text(
                           idea.content,
                           style: const TextStyle(fontSize: 16),
@@ -867,12 +966,18 @@ class _InputPageState extends State<InputPage> {
                             Text(
                               'Added: ${idea.createdAt.hour.toString().padLeft(2, '0')}:${idea.createdAt.minute.toString().padLeft(2, '0')} - '
                               '${idea.createdAt.month}/${idea.createdAt.day}/${idea.createdAt.year}',
-                              style: const TextStyle(fontSize: 12, color: Colors.black54),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.black54,
+                              ),
                             ),
                             if (idea.type == IdeaType.email)
                               GestureDetector(
                                 onTap: () async {
-                                  final email = idea.content.replaceFirst('Email: ', '');
+                                  final email = idea.content.replaceFirst(
+                                    'Email: ',
+                                    '',
+                                  );
                                   final Uri emailUri = Uri(
                                     scheme: 'mailto',
                                     path: email,
@@ -895,9 +1000,13 @@ class _InputPageState extends State<InputPage> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (idea.type == IdeaType.image && idea.filePath != null)
+                            if (idea.type == IdeaType.image &&
+                                idea.filePath != null)
                               IconButton(
-                                icon: const Icon(Icons.visibility, color: Colors.blue),
+                                icon: const Icon(
+                                  Icons.visibility,
+                                  color: Colors.blue,
+                                ),
                                 tooltip: 'View Image',
                                 onPressed: () {
                                   showDialog(
@@ -908,7 +1017,8 @@ class _InputPageState extends State<InputPage> {
                                         children: [
                                           Image.file(File(idea.filePath!)),
                                           TextButton(
-                                            onPressed: () => Navigator.pop(context),
+                                            onPressed: () =>
+                                                Navigator.pop(context),
                                             child: const Text('Close'),
                                           ),
                                         ],
@@ -918,7 +1028,10 @@ class _InputPageState extends State<InputPage> {
                                 },
                               ),
                             IconButton(
-                              icon: const Icon(Icons.task_alt, color: Colors.green),
+                              icon: const Icon(
+                                Icons.task_alt,
+                                color: Colors.green,
+                              ),
                               tooltip: 'Convert to Task',
                               onPressed: () => _convertToTask(idea, index),
                             ),
@@ -934,6 +1047,61 @@ class _InputPageState extends State<InputPage> {
                   },
                 ),
               ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: _buildBottomNavigation(context),
+    );
+  }
+
+  Widget _buildBottomNavigation(BuildContext context) {
+    final primaryColor = const Color.fromARGB(255, 67, 195, 144);
+    final baseStyle = ElevatedButton.styleFrom(
+      backgroundColor: primaryColor,
+      foregroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
+    final activeStyle = ElevatedButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: primaryColor,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      side: BorderSide(color: primaryColor.withValues(alpha: 0.6)),
+    );
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () {},
+                style: activeStyle,
+                icon: const Icon(Icons.lightbulb_outline),
+                label: const Text('Quick Input'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () => Navigator.pop(context, 'view_events'),
+                style: baseStyle,
+                icon: const Icon(Icons.event),
+                label: const Text('View Events'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () => Navigator.pop(context, 'view_tasks'),
+                style: baseStyle,
+                icon: const Icon(Icons.menu_book_outlined),
+                label: const Text('View Tasks'),
+              ),
+            ),
           ],
         ),
       ),

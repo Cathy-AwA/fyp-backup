@@ -25,7 +25,8 @@ class RecordPage extends StatefulWidget {
   State<RecordPage> createState() => _RecordPageState();
 }
 
-class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateMixin {
+class _RecordPageState extends State<RecordPage>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String _taskSearchQuery = '';
   String _eventSearchQuery = '';
@@ -50,10 +51,12 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
     if (_taskSearchQuery.isEmpty) {
       return widget.completedTasks;
     }
+    final query = _taskSearchQuery.toLowerCase();
     return widget.completedTasks.where((task) {
-      return task.title.toLowerCase().contains(_taskSearchQuery.toLowerCase()) ||
-          task.folder.toLowerCase().contains(_taskSearchQuery.toLowerCase()) ||
-          task.importance.toLowerCase().contains(_taskSearchQuery.toLowerCase());
+      return task.title.toLowerCase().contains(query) ||
+          task.section.toLowerCase().contains(query) ||
+          task.listName.toLowerCase().contains(query) ||
+          (task.priority?.toLowerCase().contains(query) ?? false);
     }).toList();
   }
 
@@ -61,22 +64,31 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
     if (_eventSearchQuery.isEmpty) {
       return widget.completedEvents;
     }
+    final query = _eventSearchQuery.toLowerCase();
     return widget.completedEvents.where((event) {
-      return event.title.toLowerCase().contains(_eventSearchQuery.toLowerCase()) ||
-          event.folder.toLowerCase().contains(_eventSearchQuery.toLowerCase()) ||
-          event.status.toLowerCase().contains(_eventSearchQuery.toLowerCase());
+      return event.title.toLowerCase().contains(query) ||
+          event.section.toLowerCase().contains(query) ||
+          event.listName.toLowerCase().contains(query) ||
+          event.status.toLowerCase().contains(query);
     }).toList();
   }
 
-  Color _importanceColor(Task task) {
-    switch (task.importance) {
-      case 'High':
-        return Colors.deepOrange;
-      case 'Medium':
-        return Colors.amber;
-      case 'Low':
+  Color _priorityColor(Task task) {
+    final priority = task.priority;
+    if (priority == null) {
+      return Colors.grey;
+    }
+    switch (priority) {
+      case 'P1':
+        return Colors.red;
+      case 'P2':
+        return Colors.orange;
+      case 'P3':
+        return Colors.blue;
+      case 'P4':
+        return Colors.grey;
       default:
-        return Colors.green;
+        return Colors.grey;
     }
   }
 
@@ -96,23 +108,23 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
 
   void _showModifyTaskDialog(Task originalTask) {
     String taskName = originalTask.title;
-    String folder = originalTask.folder;
+    String section = originalTask.section;
     DateTime? selectedDeadline = originalTask.deadline;
-    double importanceRating = originalTask.importance == 'Low' ? 2.0 : (originalTask.importance == 'Medium' ? 5.0 : 8.0);
+    String? selectedPriority = originalTask.priority;
     bool enableNotification = originalTask.notificationTime != null;
     DateTime? notificationTime = originalTask.notificationTime;
+    String? validationMessage;
 
-    final List<String> folders = ['Study', 'Work', 'Hobby'];
-
-    String mapImportance(double rating) {
-      if (rating <= 3) return 'Low';
-      if (rating <= 7) return 'Medium';
-      return 'High';
-    }
+    final TextEditingController taskNameController = TextEditingController(
+      text: taskName,
+    );
+    final TextEditingController sectionController = TextEditingController(
+      text: section,
+    );
 
     showDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
+      builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Modify Task'),
           content: SingleChildScrollView(
@@ -120,29 +132,55 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
-                  decoration: const InputDecoration(labelText: 'Task Name'),
-                  controller: TextEditingController(text: taskName),
-                  onChanged: (value) => taskName = value,
+                  controller: taskNameController,
+                  decoration: const InputDecoration(labelText: 'Task Title'),
+                  onChanged: (value) {
+                    taskName = value;
+                    setDialogState(() => validationMessage = null);
+                  },
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Text('Folder:', style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: DropdownButton<String>(
-                        value: folders.contains(folder) ? folder : folders[0],
-                        items: folders.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() => folder = value);
-                          }
-                        },
-                      ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: sectionController,
+                  decoration: const InputDecoration(labelText: 'Section'),
+                  onChanged: (value) {
+                    section = value;
+                    setDialogState(() => validationMessage = null);
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedPriority,
+                  hint: const Text('Priority (optional)'),
+                  decoration: const InputDecoration(
+                    labelText: 'Priority (optional)',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const ['P1', 'P2', 'P3', 'P4']
+                      .map(
+                        (priority) => DropdownMenuItem(
+                          value: priority,
+                          child: Text(priority),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    setDialogState(() {
+                      selectedPriority = value;
+                    });
+                  },
+                ),
+                if (selectedPriority != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => setDialogState(() {
+                        selectedPriority = null;
+                      }),
+                      child: const Text('Clear priority'),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
+                  ),
+                const SizedBox(height: 12),
                 ElevatedButton(
                   onPressed: () async {
                     final initialDate = selectedDeadline ?? DateTime.now();
@@ -180,26 +218,18 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                   child: Text(
                     selectedDeadline != null
                         ? 'Deadline: ${selectedDeadline!.year}/${selectedDeadline!.month.toString().padLeft(2, '0')}/${selectedDeadline!.day.toString().padLeft(2, '0')} '
-                            '${selectedDeadline!.hour.toString().padLeft(2, '0')}:${selectedDeadline!.minute.toString().padLeft(2, '0')}'
+                              '${selectedDeadline!.hour.toString().padLeft(2, '0')}:${selectedDeadline!.minute.toString().padLeft(2, '0')}'
                         : 'Select Deadline',
                     style: const TextStyle(color: Colors.white),
                   ),
                 ),
-                const SizedBox(height: 8),
-                const Text('Importance (1-10):', style: TextStyle(fontWeight: FontWeight.bold)),
-                Slider(
-                  value: importanceRating,
-                  min: 1,
-                  max: 10,
-                  divisions: 9,
-                  label: importanceRating.round().toString(),
-                  onChanged: (value) => setDialogState(() => importanceRating = value),
-                ),
+                const SizedBox(height: 12),
                 CheckboxListTile(
                   title: const Text('Enable Notification'),
                   value: enableNotification,
                   contentPadding: EdgeInsets.zero,
-                  onChanged: (value) => setDialogState(() => enableNotification = value!),
+                  onChanged: (value) =>
+                      setDialogState(() => enableNotification = value!),
                 ),
                 if (enableNotification)
                   ElevatedButton(
@@ -239,33 +269,68 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                     child: Text(
                       notificationTime != null
                           ? 'Notify: ${notificationTime!.year}/${notificationTime!.month.toString().padLeft(2, '0')}/${notificationTime!.day.toString().padLeft(2, '0')} '
-                              '${notificationTime!.hour.toString().padLeft(2, '0')}:${notificationTime!.minute.toString().padLeft(2, '0')}'
+                                '${notificationTime!.hour.toString().padLeft(2, '0')}:${notificationTime!.minute.toString().padLeft(2, '0')}'
                           : 'Select Notification Time',
                       style: const TextStyle(color: Colors.white),
                     ),
                   ),
+                if (validationMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    validationMessage!,
+                    style: const TextStyle(
+                      color: Colors.redAccent,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () {
+                Navigator.of(context).pop();
+                taskNameController.dispose();
+                sectionController.dispose();
+              },
               child: const Text('Cancel'),
             ),
             ElevatedButton(
               onPressed: () {
-                if (taskName.isNotEmpty) {
-                  final modifiedTask = Task(
-                    title: taskName,
-                    deadline: selectedDeadline,
-                    importance: mapImportance(importanceRating),
-                    folder: folder,
-                    isFYP: folder == 'Study',
-                    notificationTime: enableNotification ? notificationTime : null,
-                  );
-                  widget.onTaskModified(originalTask, modifiedTask);
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
+                final trimmedName = taskNameController.text.trim();
+                final trimmedSection = sectionController.text.trim();
+                if (trimmedName.isEmpty) {
+                  setDialogState(() {
+                    validationMessage = 'Please enter a task title.';
+                  });
+                  return;
+                }
+                if (trimmedSection.isEmpty) {
+                  setDialogState(() {
+                    validationMessage = 'Section cannot be empty.';
+                  });
+                  return;
+                }
+
+                final modifiedTask = Task(
+                  title: trimmedName,
+                  deadline: selectedDeadline,
+                  priority: selectedPriority,
+                  listName: originalTask.listName,
+                  section: trimmedSection,
+                  description: originalTask.description,
+                  notificationTime: enableNotification
+                      ? notificationTime
+                      : null,
+                  createdAt: originalTask.createdAt,
+                );
+                widget.onTaskModified(originalTask, modifiedTask);
+                Navigator.of(context).pop();
+                taskNameController.dispose();
+                sectionController.dispose();
+                if (mounted) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
                     const SnackBar(content: Text('Task modified and re-added')),
                   );
                 }
@@ -283,15 +348,55 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
 
   void _showEventModifyDialog(Event originalEvent) {
     String eventName = originalEvent.title;
-    String folder = originalEvent.folder;
-    DateTime? selectedDeadline = originalEvent.deadline;
+    String section = originalEvent.section;
+    DateTime? startTime = originalEvent.startTime;
+    DateTime? endTime = originalEvent.endTime;
     bool enableNotification = originalEvent.notificationEnabled;
+    String? validationMessage;
 
-    final List<String> folders = ['Study', 'Work', 'Hobby'];
+    final TextEditingController eventNameController = TextEditingController(
+      text: eventName,
+    );
+    final TextEditingController sectionController = TextEditingController(
+      text: section,
+    );
+
+    Future<void> pickDateTime({
+      required bool isStart,
+      required void Function(DateTime?) onSelected,
+    }) async {
+      final initial = isStart
+          ? (startTime ?? DateTime.now())
+          : (endTime ?? DateTime.now());
+      final pickedDate = await showDatePicker(
+        context: context,
+        initialDate: initial,
+        firstDate: DateTime.now(),
+        lastDate: DateTime(2030),
+      );
+      if (!mounted || pickedDate == null) return;
+
+      final initialTime = TimeOfDay.fromDateTime(initial);
+      final pickedTime = await showTimePicker(
+        context: context,
+        initialTime: initialTime,
+      );
+      if (!mounted || pickedTime == null) return;
+
+      onSelected(
+        DateTime(
+          pickedDate.year,
+          pickedDate.month,
+          pickedDate.day,
+          pickedTime.hour,
+          pickedTime.minute,
+        ),
+      );
+    }
 
     showDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
+      builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Modify Event'),
           content: SingleChildScrollView(
@@ -299,100 +404,146 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
-                  decoration: const InputDecoration(labelText: 'Event Name'),
-                  controller: TextEditingController(text: eventName),
-                  onChanged: (value) => eventName = value,
+                  controller: eventNameController,
+                  decoration: const InputDecoration(labelText: 'Event Title'),
+                  onChanged: (value) {
+                    eventName = value;
+                    setDialogState(() => validationMessage = null);
+                  },
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Text('Folder:', style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: DropdownButton<String>(
-                        value: folders.contains(folder) ? folder : folders[0],
-                        items: folders.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() => folder = value);
-                          }
-                        },
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: sectionController,
+                  decoration: const InputDecoration(labelText: 'Section'),
+                  onChanged: (value) {
+                    section = value;
+                    setDialogState(() => validationMessage = null);
+                  },
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 ElevatedButton(
                   onPressed: () async {
-                    final initialDate = selectedDeadline ?? DateTime.now();
-                    final date = await showDatePicker(
-                      context: context,
-                      initialDate: initialDate,
-                      firstDate: DateTime.now(),
-                      lastDate: DateTime(2030),
-                    );
-                    if (date != null && context.mounted) {
-                      final initialTime = selectedDeadline != null
-                          ? TimeOfDay.fromDateTime(selectedDeadline!)
-                          : TimeOfDay.now();
-                      final time = await showTimePicker(
-                        context: context,
-                        initialTime: initialTime,
-                      );
-                      if (time != null) {
+                    await pickDateTime(
+                      isStart: true,
+                      onSelected: (value) {
                         setDialogState(() {
-                          selectedDeadline = DateTime(
-                            date.year,
-                            date.month,
-                            date.day,
-                            time.hour,
-                            time.minute,
-                          );
+                          startTime = value;
                         });
-                      }
-                    }
+                      },
+                    );
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color.fromARGB(255, 67, 195, 144),
                     padding: const EdgeInsets.symmetric(vertical: 8),
                   ),
                   child: Text(
-                    selectedDeadline != null
-                        ? 'Event Time: ${selectedDeadline!.year}/${selectedDeadline!.month.toString().padLeft(2, '0')}/${selectedDeadline!.day.toString().padLeft(2, '0')} '
-                            '${selectedDeadline!.hour.toString().padLeft(2, '0')}:${selectedDeadline!.minute.toString().padLeft(2, '0')}'
-                        : 'Select Event Time',
+                    startTime != null
+                        ? 'Start: ${startTime!.year}/${startTime!.month.toString().padLeft(2, '0')}/${startTime!.day.toString().padLeft(2, '0')} '
+                              '${startTime!.hour.toString().padLeft(2, '0')}:${startTime!.minute.toString().padLeft(2, '0')}'
+                        : 'Select Start Time',
                     style: const TextStyle(color: Colors.white),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: () async {
+                    await pickDateTime(
+                      isStart: false,
+                      onSelected: (value) {
+                        setDialogState(() {
+                          endTime = value;
+                        });
+                      },
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                  child: Text(
+                    endTime != null
+                        ? 'End: ${endTime!.year}/${endTime!.month.toString().padLeft(2, '0')}/${endTime!.day.toString().padLeft(2, '0')} '
+                              '${endTime!.hour.toString().padLeft(2, '0')}:${endTime!.minute.toString().padLeft(2, '0')}'
+                        : 'Select End Time',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 CheckboxListTile(
                   title: const Text('Enable Notification'),
                   value: enableNotification,
                   contentPadding: EdgeInsets.zero,
-                  onChanged: (value) => setDialogState(() => enableNotification = value!),
+                  onChanged: (value) =>
+                      setDialogState(() => enableNotification = value!),
                 ),
+                if (validationMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    validationMessage!,
+                    style: const TextStyle(
+                      color: Colors.redAccent,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () {
+                Navigator.of(context).pop();
+                eventNameController.dispose();
+                sectionController.dispose();
+              },
               child: const Text('Cancel'),
             ),
             ElevatedButton(
               onPressed: () {
-                if (eventName.isNotEmpty) {
-                  final modifiedEvent = Event(
-                    title: eventName,
-                    status: 'Ongoing',
-                    deadline: selectedDeadline,
-                    folder: folder,
-                    notificationEnabled: enableNotification,
-                  );
-                  widget.onEventModified(originalEvent, modifiedEvent);
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Event modified and re-added')),
+                final trimmedName = eventNameController.text.trim();
+                final trimmedSection = sectionController.text.trim();
+
+                if (trimmedName.isEmpty) {
+                  setDialogState(() {
+                    validationMessage = 'Please enter an event title.';
+                  });
+                  return;
+                }
+                if (trimmedSection.isEmpty) {
+                  setDialogState(() {
+                    validationMessage = 'Section cannot be empty.';
+                  });
+                  return;
+                }
+                if (startTime != null &&
+                    endTime != null &&
+                    !startTime!.isBefore(endTime!)) {
+                  setDialogState(() {
+                    validationMessage = 'End time must be after start time.';
+                  });
+                  return;
+                }
+
+                final modifiedEvent = Event(
+                  title: trimmedName,
+                  status: 'Ongoing',
+                  startTime: startTime,
+                  endTime: endTime,
+                  listName: originalEvent.listName,
+                  section: trimmedSection,
+                  notificationEnabled: enableNotification,
+                  description: originalEvent.description,
+                );
+
+                widget.onEventModified(originalEvent, modifiedEvent);
+                Navigator.of(context).pop();
+                eventNameController.dispose();
+                sectionController.dispose();
+                if (mounted) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Event modified and re-added'),
+                    ),
                   );
                 }
               },
@@ -407,10 +558,10 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
     );
   }
 
-  Map<String, int> _getCategoryStats() {
-    Map<String, int> stats = {};
+  Map<String, int> _getSectionStats() {
+    final Map<String, int> stats = {};
     for (var task in widget.completedTasks) {
-      stats[task.folder] = (stats[task.folder] ?? 0) + 1;
+      stats[task.section] = (stats[task.section] ?? 0) + 1;
     }
     return stats;
   }
@@ -423,19 +574,34 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
     return '${hours}h ${mins}m';
   }
 
-  List<PieChartSectionData> _buildPieChartSections(Map<String, int> categoryStats) {
-    final colors = {
-      'Study': Colors.blue,
-      'Work': Colors.orange,
-      'Hobby': Colors.green,
-    };
+  List<PieChartSectionData> _buildPieChartSections(
+    Map<String, int> categoryStats,
+  ) {
+    if (categoryStats.isEmpty) return [];
 
-    return categoryStats.entries.map((entry) {
-      final total = categoryStats.values.reduce((a, b) => a + b);
-      final percentage = (entry.value / total * 100);
+    final palette = [
+      Colors.blue,
+      Colors.orange,
+      Colors.green,
+      Colors.purple,
+      Colors.teal,
+      Colors.redAccent,
+      Colors.indigo,
+    ];
+
+    final entries = categoryStats.entries.toList();
+    final total = categoryStats.values.fold<int>(
+      0,
+      (sum, value) => sum + value,
+    );
+
+    return List.generate(entries.length, (index) {
+      final entry = entries[index];
+      final percentage = total == 0 ? 0 : (entry.value / total * 100);
+      final color = palette[index % palette.length];
 
       return PieChartSectionData(
-        color: colors[entry.key] ?? Colors.grey,
+        color: color,
         value: entry.value.toDouble(),
         title: '${percentage.toStringAsFixed(0)}%',
         radius: 40,
@@ -445,12 +611,12 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
           color: Colors.white,
         ),
       );
-    }).toList();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final categoryStats = _getCategoryStats();
+    final sectionStats = _getSectionStats();
     final totalCompleted = widget.completedTasks.length;
 
     return Scaffold(
@@ -507,18 +673,21 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                                 style: const TextStyle(fontSize: 14),
                               ),
                               const SizedBox(height: 4),
-                              ...categoryStats.entries.map((entry) => Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Text(
-                                  '${entry.key}: ${entry.value} (${(entry.value / totalCompleted * 100).toStringAsFixed(1)}%)',
-                                  style: const TextStyle(fontSize: 13),
+                              ...sectionStats.entries.map(
+                                (entry) => Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    '${entry.key}: ${entry.value}'
+                                    '${totalCompleted > 0 ? ' (${(entry.value / totalCompleted * 100).toStringAsFixed(1)}%)' : ''}',
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
                                 ),
-                              )),
+                              ),
                             ],
                           ),
                         ),
                         // Pie Chart
-                        if (categoryStats.isNotEmpty)
+                        if (sectionStats.isNotEmpty)
                           SizedBox(
                             width: 120,
                             height: 120,
@@ -526,7 +695,7 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                               PieChartData(
                                 sectionsSpace: 2,
                                 centerSpaceRadius: 30,
-                                sections: _buildPieChartSections(categoryStats),
+                                sections: _buildPieChartSections(sectionStats),
                               ),
                             ),
                           ),
@@ -578,7 +747,7 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                             child: ListTile(
                               leading: Icon(
                                 Icons.check_circle,
-                                color: _importanceColor(task),
+                                color: _priorityColor(task),
                               ),
                               title: Text(
                                 task.title,
@@ -592,21 +761,33 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                                   Text(
                                     'Added: ${task.createdAt.year}/${task.createdAt.month.toString().padLeft(2, '0')}/${task.createdAt.day.toString().padLeft(2, '0')} '
                                     '${task.createdAt.hour.toString().padLeft(2, '0')}:${task.createdAt.minute.toString().padLeft(2, '0')}',
-                                    style: const TextStyle(fontSize: 11, color: Colors.black54),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.black54,
+                                    ),
                                   ),
                                   if (task.completedAt != null)
                                     Text(
                                       'Completed: ${task.completedAt!.year}/${task.completedAt!.month.toString().padLeft(2, '0')}/${task.completedAt!.day.toString().padLeft(2, '0')} '
                                       '${task.completedAt!.hour.toString().padLeft(2, '0')}:${task.completedAt!.minute.toString().padLeft(2, '0')}',
-                                      style: const TextStyle(fontSize: 11, color: Colors.black54),
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.black54,
+                                      ),
                                     ),
                                   if (task.timeTaken != null)
                                     Text(
                                       'Time taken: ${_formatDuration(task.timeTaken)}',
-                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.green),
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w500,
+                                        color: Colors.green,
+                                      ),
                                     ),
                                   Text(
-                                    'Importance: ${task.importance} | Folder: ${task.folder}',
+                                    task.priority != null
+                                        ? 'Priority: ${task.priority} | Section: ${task.section}'
+                                        : 'Section: ${task.section}',
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                 ],
@@ -616,15 +797,25 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                                 children: [
                                   IconButton(
                                     icon: const Icon(Icons.edit, size: 20),
-                                    onPressed: () => _showModifyTaskDialog(task),
+                                    onPressed: () =>
+                                        _showModifyTaskDialog(task),
                                     tooltip: 'Modify',
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.add_circle_outline, size: 20),
+                                    icon: const Icon(
+                                      Icons.add_circle_outline,
+                                      size: 20,
+                                    ),
                                     onPressed: () {
                                       widget.onTaskReAdded(task);
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('Task re-added to active list')),
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Task re-added to active list',
+                                          ),
+                                        ),
                                       );
                                     },
                                     tooltip: 'Re-add',
@@ -691,11 +882,11 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Time: ${event.deadlineDisplay}',
+                                    'Time: ${event.timeRangeDisplay}',
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                   Text(
-                                    'Status: ${event.status} | Folder: ${event.folder}',
+                                    'Status: ${event.status} | Section: ${event.section}',
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                 ],
@@ -705,15 +896,25 @@ class _RecordPageState extends State<RecordPage> with SingleTickerProviderStateM
                                 children: [
                                   IconButton(
                                     icon: const Icon(Icons.edit, size: 20),
-                                    onPressed: () => _showEventModifyDialog(event),
+                                    onPressed: () =>
+                                        _showEventModifyDialog(event),
                                     tooltip: 'Modify',
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.add_circle_outline, size: 20),
+                                    icon: const Icon(
+                                      Icons.add_circle_outline,
+                                      size: 20,
+                                    ),
                                     onPressed: () {
                                       widget.onEventReAdded(event);
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('Event re-added to active list')),
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Event re-added to active list',
+                                          ),
+                                        ),
                                       );
                                     },
                                     tooltip: 'Re-add',

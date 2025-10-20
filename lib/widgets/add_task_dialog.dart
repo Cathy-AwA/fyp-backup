@@ -29,12 +29,12 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
 
   late List<String> _sections;
   String? _selectedSection;
-  String _selectedPriority = 'P3';
-  bool _useDuration = false;
+  String? _selectedPriority;
   DateTime? _dueDateTime;
   DateTime? _startDateTime;
   DateTime? _endDateTime;
   String? _validationMessage;
+  final List<TextEditingController> _subtaskControllers = [];
 
   final Map<String, Color> _priorityColors = {
     'P1': Colors.red,
@@ -58,39 +58,10 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
     _titleController.dispose();
     _sectionController.dispose();
     _descriptionController.dispose();
+    for (final controller in _subtaskControllers) {
+      controller.dispose();
+    }
     super.dispose();
-  }
-
-  Future<DateTime?> _pickDateTime(DateTime? initialValue) async {
-    final now = DateTime.now();
-    final initialDate = initialValue ?? now;
-
-    final pickedDate = await showDatePicker(
-      context: context,
-      initialDate: initialDate,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: DateTime(now.year + 5),
-    );
-
-    if (!mounted) return initialValue;
-    if (pickedDate == null) return initialValue;
-
-    final initialTime = TimeOfDay.fromDateTime(initialDate);
-    final pickedTime = await showTimePicker(
-      context: context,
-      initialTime: initialTime,
-    );
-
-    if (!mounted) return initialValue;
-    if (pickedTime == null) return initialValue;
-
-    return DateTime(
-      pickedDate.year,
-      pickedDate.month,
-      pickedDate.day,
-      pickedTime.hour,
-      pickedTime.minute,
-    );
   }
 
   void _createSection(String sectionName) {
@@ -132,13 +103,22 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
       _createSection(sectionName);
     }
 
-    if (_useDuration) {
-      if (_startDateTime == null || _endDateTime == null) {
-        setState(() => _validationMessage = 'Please choose both start and end time for the event.');
+    final hasStart = _startDateTime != null;
+    final hasEnd = _endDateTime != null;
+
+    if (hasStart || hasEnd) {
+      if (!hasStart || !hasEnd) {
+        setState(
+          () => _validationMessage =
+              'Please choose both start and end times or clear the duration to create a task.',
+        );
         return;
       }
       if (!_startDateTime!.isBefore(_endDateTime!)) {
-        setState(() => _validationMessage = 'The end time must be after the start time.');
+        setState(
+          () =>
+              _validationMessage = 'The end time must be after the start time.',
+        );
         return;
       }
 
@@ -148,7 +128,9 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
         endTime: _endDateTime,
         listName: widget.currentListName,
         section: sectionName,
-        description: _descriptionController.text.trim().isEmpty ? null : _descriptionController.text.trim(),
+        description: _descriptionController.text.trim().isEmpty
+            ? null
+            : _descriptionController.text.trim(),
       );
 
       widget.onEventAdded(event);
@@ -156,13 +138,31 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
       return;
     }
 
+    final subtaskTitles = _subtaskControllers
+        .map((controller) => controller.text.trim())
+        .where((text) => text.isNotEmpty)
+        .toList();
+
+    final subtasks = subtaskTitles
+        .map(
+          (subtaskTitle) => Task(
+            title: subtaskTitle,
+            listName: widget.currentListName,
+            section: sectionName,
+          ),
+        )
+        .toList();
+
     final task = Task(
       title: title,
       deadline: _dueDateTime,
       priority: _selectedPriority,
       listName: widget.currentListName,
       section: sectionName,
-      description: _descriptionController.text.trim().isEmpty ? null : _descriptionController.text.trim(),
+      description: _descriptionController.text.trim().isEmpty
+          ? null
+          : _descriptionController.text.trim(),
+      subtasks: subtasks.isEmpty ? null : subtasks,
     );
 
     widget.onTaskAdded(task);
@@ -182,10 +182,14 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
             fontWeight: FontWeight.w600,
           ),
           selectedColor: entry.value,
-          backgroundColor: entry.value.withOpacity(0.12),
-          onSelected: (_) {
+          backgroundColor: entry.value.withValues(alpha: 0.12),
+          onSelected: (selected) {
             setState(() {
-              _selectedPriority = entry.key;
+              if (selected) {
+                _selectedPriority = entry.key;
+              } else if (_selectedPriority == entry.key) {
+                _selectedPriority = null;
+              }
             });
           },
         );
@@ -197,155 +201,399 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final section in _sections)
-              ChoiceChip(
-                label: Text(section),
-                selected: _selectedSection == section,
-                onSelected: (value) {
-                  if (!value) return;
-                  setState(() {
-                    _selectedSection = section;
-                    _sectionController.text = section;
-                    _validationMessage = null;
-                  });
-                },
-              ),
-            ActionChip(
-              label: const Text('Add section'),
-              avatar: const Icon(Icons.add),
-              onPressed: () async {
-                final controller = TextEditingController();
-                final newSection = await showDialog<String>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    title: const Text('Create section'),
-                    content: TextField(
-                      controller: controller,
-                      decoration: const InputDecoration(
-                        labelText: 'Section name',
-                        hintText: '/FYP',
-                      ),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Cancel'),
-                      ),
-                      ElevatedButton(
-                        onPressed: () => Navigator.pop(context, controller.text.trim()),
-                        child: const Text('Add'),
-                      ),
-                    ],
-                  ),
-                );
-
-                if (newSection != null && newSection.trim().isNotEmpty && mounted) {
-                  _createSection(newSection);
-                }
-              },
+        if (_sections.isNotEmpty)
+          DropdownButtonFormField<String>(
+            initialValue: _sections.contains(_selectedSection)
+                ? _selectedSection
+                : _sections.first,
+            items: _sections
+                .map(
+                  (section) =>
+                      DropdownMenuItem(value: section, child: Text(section)),
+                )
+                .toList(),
+            decoration: const InputDecoration(
+              labelText: 'Choose existing section',
+              border: OutlineInputBorder(),
             ),
-          ],
-        ),
-        const SizedBox(height: 8),
+            onChanged: (value) {
+              setState(() {
+                _selectedSection = value;
+                _sectionController.text = value ?? '';
+                _validationMessage = null;
+              });
+            },
+          ),
+        if (_sections.isNotEmpty) const SizedBox(height: 12),
         TextField(
           controller: _sectionController,
           decoration: const InputDecoration(
-            labelText: 'Section',
+            labelText: 'Section name',
             hintText: 'Type a section, e.g. /FYP',
+            border: OutlineInputBorder(),
           ),
           onChanged: (value) {
             setState(() {
-              _selectedSection = value.trim();
+              _selectedSection = value.trim().isEmpty ? null : value.trim();
               _validationMessage = null;
             });
           },
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () {
+              final trimmed = _sectionController.text.trim();
+              if (trimmed.isEmpty) {
+                setState(() {
+                  _validationMessage = 'Section name cannot be empty.';
+                });
+                return;
+              }
+              _createSection(trimmed);
+            },
+            icon: const Icon(Icons.add),
+            label: const Text('Add section'),
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildDateControls() {
-    if (_useDuration) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    final result = await _pickDateTime(_startDateTime);
-                    if (mounted) {
-                      setState(() {
-                        _startDateTime = result;
-                        _validationMessage = null;
-                      });
-                    }
-                  },
-                  icon: const Icon(Icons.play_arrow),
-                  label: Text(
-                    _startDateTime != null
-                        ? 'Start: ${_formatDateTime(_startDateTime!)}'
-                        : 'Pick start time',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    final result = await _pickDateTime(_endDateTime);
-                    if (mounted) {
-                      setState(() {
-                        _endDateTime = result;
-                        _validationMessage = null;
-                      });
-                    }
-                  },
-                  icon: const Icon(Icons.flag),
-                  label: Text(
-                    _endDateTime != null
-                        ? 'End: ${_formatDateTime(_endDateTime!)}'
-                        : 'Pick end time',
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          if (_startDateTime != null && _endDateTime != null)
-            Text(
-              'Duration: ${_endDateTime!.difference(_startDateTime!).inMinutes} minutes',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-        ],
-      );
+  Widget _buildScheduleControls() {
+    final theme = Theme.of(context);
+    final hasStart = _startDateTime != null;
+    final hasEnd = _endDateTime != null;
+    final hasBoth = hasStart && hasEnd;
+
+    String durationText() {
+      if (!hasBoth) return '';
+      final diff = _endDateTime!.difference(_startDateTime!);
+      final hours = diff.inHours;
+      final minutes = diff.inMinutes % 60;
+      if (hours <= 0) {
+        return '${diff.inMinutes} minutes';
+      }
+      return minutes == 0 ? '${hours}h' : '${hours}h ${minutes}m';
     }
 
-    return OutlinedButton.icon(
-      onPressed: () async {
-        final result = await _pickDateTime(_dueDateTime);
-        if (mounted) {
-          setState(() {
-            _dueDateTime = result;
-            _validationMessage = null;
-          });
-        }
-      },
-      icon: const Icon(Icons.event),
-      label: Text(
-        _dueDateTime != null ? 'Deadline: ${_formatDateTime(_dueDateTime!)}' : 'Pick deadline (optional)',
-      ),
+    Future<void> selectStartDate() async {
+      final initialDate = _startDateTime ?? DateTime.now();
+      final date = await showDatePicker(
+        context: context,
+        initialDate: initialDate,
+        firstDate: DateTime.now().subtract(const Duration(days: 1)),
+        lastDate: DateTime(DateTime.now().year + 5),
+      );
+      if (!mounted || date == null) return;
+      final base =
+          _startDateTime ?? DateTime(date.year, date.month, date.day, 9, 0);
+      setState(() {
+        _startDateTime = DateTime(
+          date.year,
+          date.month,
+          date.day,
+          base.hour,
+          base.minute,
+        );
+        _dueDateTime = null;
+        _validationMessage = null;
+      });
+    }
+
+    Future<void> selectStartTime() async {
+      final base = _startDateTime ?? DateTime.now();
+      final time = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.fromDateTime(base),
+      );
+      if (!mounted || time == null) return;
+      final reference = _startDateTime ?? DateTime.now();
+      setState(() {
+        _startDateTime = DateTime(
+          reference.year,
+          reference.month,
+          reference.day,
+          time.hour,
+          time.minute,
+        );
+        _dueDateTime = null;
+        _validationMessage = null;
+      });
+    }
+
+    Future<void> selectEndDate() async {
+      final initialDate = _endDateTime ?? _startDateTime ?? DateTime.now();
+      final date = await showDatePicker(
+        context: context,
+        initialDate: initialDate,
+        firstDate: DateTime.now().subtract(const Duration(days: 1)),
+        lastDate: DateTime(DateTime.now().year + 5),
+      );
+      if (!mounted || date == null) return;
+      final base =
+          _endDateTime ??
+          (_startDateTime?.add(const Duration(hours: 1)) ??
+              DateTime(date.year, date.month, date.day, 10, 0));
+      setState(() {
+        _endDateTime = DateTime(
+          date.year,
+          date.month,
+          date.day,
+          base.hour,
+          base.minute,
+        );
+        _dueDateTime = null;
+        _validationMessage = null;
+      });
+    }
+
+    Future<void> selectEndTime() async {
+      final base = _endDateTime ?? _startDateTime ?? DateTime.now();
+      final time = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.fromDateTime(base),
+      );
+      if (!mounted || time == null) return;
+      final reference = _endDateTime ?? _startDateTime ?? DateTime.now();
+      setState(() {
+        _endDateTime = DateTime(
+          reference.year,
+          reference.month,
+          reference.day,
+          time.hour,
+          time.minute,
+        );
+        _dueDateTime = null;
+        _validationMessage = null;
+      });
+    }
+
+    Future<void> selectDeadlineDate() async {
+      final initialDate = _dueDateTime ?? DateTime.now();
+      final date = await showDatePicker(
+        context: context,
+        initialDate: initialDate,
+        firstDate: DateTime.now().subtract(const Duration(days: 1)),
+        lastDate: DateTime(DateTime.now().year + 5),
+      );
+      if (!mounted || date == null) return;
+      final base =
+          _dueDateTime ?? DateTime(date.year, date.month, date.day, 17, 0);
+      setState(() {
+        _dueDateTime = DateTime(
+          date.year,
+          date.month,
+          date.day,
+          base.hour,
+          base.minute,
+        );
+        _startDateTime = null;
+        _endDateTime = null;
+        _validationMessage = null;
+      });
+    }
+
+    Future<void> selectDeadlineTime() async {
+      final base = _dueDateTime ?? DateTime.now();
+      final time = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.fromDateTime(base),
+      );
+      if (!mounted || time == null) return;
+      final reference = _dueDateTime ?? DateTime.now();
+      setState(() {
+        _dueDateTime = DateTime(
+          reference.year,
+          reference.month,
+          reference.day,
+          time.hour,
+          time.minute,
+        );
+        _startDateTime = null;
+        _endDateTime = null;
+        _validationMessage = null;
+      });
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: selectStartDate,
+                icon: const Icon(Icons.event_outlined),
+                label: Text(
+                  hasStart
+                      ? 'Start date: ${_startDateTime!.year}/${_startDateTime!.month.toString().padLeft(2, '0')}/${_startDateTime!.day.toString().padLeft(2, '0')}'
+                      : 'Pick start date',
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: selectStartTime,
+                icon: const Icon(Icons.schedule),
+                label: Text(
+                  hasStart
+                      ? 'Start time: ${_startDateTime!.hour.toString().padLeft(2, '0')}:${_startDateTime!.minute.toString().padLeft(2, '0')}'
+                      : 'Pick start time',
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: selectEndDate,
+                icon: const Icon(Icons.event_available),
+                label: Text(
+                  hasEnd
+                      ? 'End date: ${_endDateTime!.year}/${_endDateTime!.month.toString().padLeft(2, '0')}/${_endDateTime!.day.toString().padLeft(2, '0')}'
+                      : 'Pick end date',
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: selectEndTime,
+                icon: const Icon(Icons.access_time_filled),
+                label: Text(
+                  hasEnd
+                      ? 'End time: ${_endDateTime!.hour.toString().padLeft(2, '0')}:${_endDateTime!.minute.toString().padLeft(2, '0')}'
+                      : 'Pick end time',
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (hasStart || hasEnd) ...[
+          const SizedBox(height: 4),
+          if (hasBoth)
+            Text(
+              'Duration: ${durationText()}',
+              style: theme.textTheme.bodySmall,
+            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () {
+                setState(() {
+                  _startDateTime = null;
+                  _endDateTime = null;
+                  _validationMessage = null;
+                });
+              },
+              icon: const Icon(Icons.clear),
+              label: const Text('Clear duration'),
+            ),
+          ),
+          Text(
+            'Saving with start and end times will create an event.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ] else
+          const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: selectDeadlineDate,
+                icon: const Icon(Icons.today),
+                label: Text(
+                  _dueDateTime != null
+                      ? 'Deadline date: ${_dueDateTime!.year}/${_dueDateTime!.month.toString().padLeft(2, '0')}/${_dueDateTime!.day.toString().padLeft(2, '0')}'
+                      : 'Pick deadline date',
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: selectDeadlineTime,
+                icon: const Icon(Icons.timelapse),
+                label: Text(
+                  _dueDateTime != null
+                      ? 'Deadline time: ${_dueDateTime!.hour.toString().padLeft(2, '0')}:${_dueDateTime!.minute.toString().padLeft(2, '0')}'
+                      : 'Pick deadline time',
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_dueDateTime != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () {
+                setState(() {
+                  _dueDateTime = null;
+                  _validationMessage = null;
+                });
+              },
+              icon: const Icon(Icons.clear),
+              label: const Text('Clear deadline'),
+            ),
+          ),
+      ],
     );
   }
 
-  String _formatDateTime(DateTime value) {
-    return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')} '
-        '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+  Widget _buildSubtasksSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (int index = 0; index < _subtaskControllers.length; index++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _subtaskControllers[index],
+                    decoration: InputDecoration(
+                      labelText: 'Subtask ${index + 1}',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Remove subtask',
+                  onPressed: () {
+                    setState(() {
+                      _subtaskControllers[index].dispose();
+                      _subtaskControllers.removeAt(index);
+                    });
+                  },
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+        TextButton.icon(
+          onPressed: () {
+            setState(() {
+              _subtaskControllers.add(TextEditingController());
+            });
+          },
+          icon: const Icon(Icons.add_task),
+          label: const Text('Add subtask'),
+        ),
+      ],
+    );
   }
 
   @override
@@ -371,39 +619,24 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
               },
             ),
             const SizedBox(height: 16),
-            Text(
-              'Priority',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            Text('Priority', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             _buildPriorityChips(),
             const SizedBox(height: 16),
-            Text(
-              'Section',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            Text('Section', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             _buildSectionSelector(),
             const SizedBox(height: 16),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Schedule duration (creates an event)'),
-              value: _useDuration,
-              onChanged: (value) {
-                setState(() {
-                  _useDuration = value;
-                  _validationMessage = null;
-                  if (!value) {
-                    _startDateTime = null;
-                    _endDateTime = null;
-                  } else {
-                    _dueDateTime = null;
-                  }
-                });
-              },
+            Text('Schedule', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            _buildScheduleControls(),
+            const SizedBox(height: 16),
+            Text(
+              'Subtasks (optional)',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            _buildDateControls(),
+            _buildSubtasksSection(),
             const SizedBox(height: 16),
             TextField(
               controller: _descriptionController,

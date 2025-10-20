@@ -22,9 +22,22 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
   final List<String> _lists = ['Study', 'Personal', 'Hobby'];
   String _activeList = 'Study';
-  final List<String> _sections = ['/FYP', '/Research', '/Wellness', '/Outdoors', '/Home'];
+  final List<String> _sections = [
+    '/FYP',
+    '/Research',
+    '/Wellness',
+    '/Outdoors',
+    '/Home',
+  ];
 
   final List<Task> _tasks = [
+    Task(
+      title: 'Refine sprint backlog for demo week',
+      deadline: DateTime(2025, 10, 20, 10, 0),
+      priority: 'P1',
+      listName: 'Study',
+      section: '/FYP',
+    ),
     Task(
       title: 'Finalize FYP progress report',
       deadline: DateTime(2025, 10, 21, 17, 0),
@@ -40,6 +53,25 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       section: '/FYP',
     ),
     Task(
+      title: 'Draft interview summary',
+      deadline: DateTime(2025, 10, 22, 18, 0),
+      priority: 'P2',
+      listName: 'Study',
+      section: '/FYP',
+      subtasks: [
+        Task(
+          title: 'Transcribe mentor feedback audio',
+          listName: 'Study',
+          section: '/FYP',
+        ),
+        Task(
+          title: 'Highlight action items for sprint demo',
+          listName: 'Study',
+          section: '/FYP',
+        ),
+      ],
+    ),
+    Task(
       title: 'Design user testing questionnaire',
       deadline: DateTime(2025, 10, 23, 14, 30),
       priority: 'P2',
@@ -48,21 +80,14 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     ),
     Task(
       title: 'Submit personal budget review',
-      deadline: DateTime(2025, 10, 23, 20, 0),
+      deadline: DateTime(2025, 10, 24, 20, 0),
       priority: 'P3',
       listName: 'Personal',
       section: '/Home',
     ),
     Task(
-      title: 'Book counseling session',
-      deadline: DateTime(2025, 10, 24, 10, 0),
-      priority: 'P2',
-      listName: 'Personal',
-      section: '/Wellness',
-    ),
-    Task(
       title: 'Plan weekend hike',
-      deadline: DateTime(2025, 10, 26, 8, 30),
+      deadline: DateTime(2025, 10, 27, 8, 30),
       priority: 'P4',
       listName: 'Hobby',
       section: '/Outdoors',
@@ -87,6 +112,15 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       listName: 'Personal',
       section: '/Wellness',
       notificationEnabled: false,
+    ),
+    Event(
+      title: 'Student makerspace showcase',
+      status: 'Ongoing',
+      startTime: DateTime(2025, 10, 27, 13, 0),
+      endTime: DateTime(2025, 10, 27, 15, 0),
+      listName: 'Study',
+      section: '/Research',
+      notificationEnabled: true,
     ),
   ];
 
@@ -141,14 +175,22 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   List<Task> get _sortedTasks {
-    final tasks = _tasks.where((task) => !task.isCompleted && task.listName == _activeList).toList();
+    final tasks = _tasks
+        .where((task) => !task.isCompleted && task.listName == _activeList)
+        .toList();
     if (_sortBy == 'Priority') {
       const priorityOrder = {'P1': 1, 'P2': 2, 'P3': 3, 'P4': 4};
       tasks.sort(
-        (a, b) => (priorityOrder[a.priority] ?? 5).compareTo(priorityOrder[b.priority] ?? 5),
+        (a, b) => (priorityOrder[a.priority] ?? 5).compareTo(
+          priorityOrder[b.priority] ?? 5,
+        ),
       );
     } else {
-      tasks.sort((a, b) => (a.deadline ?? DateTime(2100)).compareTo(b.deadline ?? DateTime(2100)));
+      tasks.sort(
+        (a, b) => (a.deadline ?? DateTime(2100)).compareTo(
+          b.deadline ?? DateTime(2100),
+        ),
+      );
     }
     return tasks;
   }
@@ -206,24 +248,17 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     });
   }
 
-  void _onEventStatusChanged(Event event, String newStatus) {
-    setState(() {
-      event.status = newStatus;
-      if ((newStatus == 'Completed' || newStatus == 'Done') && !_completedEvents.contains(event)) {
-        _completedEvents.add(event);
-      } else if (newStatus == 'Ongoing' || newStatus == 'Missed') {
-        _completedEvents.remove(event);
-      }
-    });
-  }
-
   void _navigateToRecordPage() {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => RecordPage(
-          completedTasks: _completedTasks.where((task) => task.listName == _activeList).toList(),
-          completedEvents: _completedEvents.where((event) => event.listName == _activeList).toList(),
+          completedTasks: _completedTasks
+              .where((task) => task.listName == _activeList)
+              .toList(),
+          completedEvents: _completedEvents
+              .where((event) => event.listName == _activeList)
+              .toList(),
           onTaskReAdded: _onTaskReAdded,
           onEventReAdded: _onEventReAdded,
           onTaskModified: _onTaskModified,
@@ -238,7 +273,9 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       context,
       MaterialPageRoute(
         builder: (context) => ViewEventPage(
-          events: _events.where((event) => event.listName == _activeList).toList(),
+          events: _events
+              .where((event) => event.listName == _activeList)
+              .toList(),
           currentListName: _activeList,
           sections: List<String>.from(_sections),
           onSectionCreated: (section) {
@@ -246,7 +283,6 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               _ensureSectionExists(section);
             });
           },
-          onEventStatusChanged: _onEventStatusChanged,
           onEventAdded: (event) {
             setState(() {
               _ensureSectionExists(event.section);
@@ -255,7 +291,13 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           },
         ),
       ),
-    ).then((_) => setState(() {}));
+    ).then((result) {
+      if (!mounted) return;
+      setState(() {});
+      if (result == 'quick_input') {
+        _navigateToInputPage();
+      }
+    });
   }
 
   void _navigateToInputPage() {
@@ -278,18 +320,13 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           },
         ),
       ),
-    ).then((_) => setState(() {}));
-  }
-
-  Color _urgencyColor(Task task) {
-    if (task.deadline == null) return Colors.black54;
-    final now = DateTime.now();
-    final diff = task.deadline!.difference(now).inHours;
-    if (diff <= 168) {
-      return Colors.red;
-    } else {
-      return const Color.fromARGB(255, 244, 110, 110); // Pale red
-    }
+    ).then((result) {
+      if (!mounted) return;
+      setState(() {});
+      if (result == 'view_events') {
+        _navigateToViewEventPage();
+      }
+    });
   }
 
   Color _deadlineTextColor(Task task) {
@@ -309,7 +346,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   Color _priorityColor(Task task) {
-    switch (task.priority) {
+    final priority = task.priority;
+    if (priority == null) {
+      return Colors.grey;
+    }
+    switch (priority) {
       case 'P1':
         return Colors.red;
       case 'P2':
@@ -317,6 +358,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       case 'P3':
         return Colors.blue;
       case 'P4':
+        return Colors.grey;
       default:
         return Colors.grey;
     }
@@ -358,7 +400,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildTaskDetailRow('Priority', task.priority, _priorityColor(task)),
+              _buildTaskDetailRow(
+                'Priority',
+                task.priority ?? 'None',
+                task.priority != null ? _priorityColor(task) : Colors.black54,
+              ),
               const SizedBox(height: 8),
               _buildTaskDetailRow('Section', task.section),
               const SizedBox(height: 8),
@@ -368,12 +414,15 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                 'Deadline',
                 task.deadline != null
                     ? '${task.deadline!.year}/${task.deadline!.month.toString().padLeft(2, '0')}/${task.deadline!.day.toString().padLeft(2, '0')} '
-                        '${task.deadline!.hour.toString().padLeft(2, '0')}:${task.deadline!.minute.toString().padLeft(2, '0')}'
+                          '${task.deadline!.hour.toString().padLeft(2, '0')}:${task.deadline!.minute.toString().padLeft(2, '0')}'
                     : 'None',
                 _deadlineTextColor(task),
               ),
               const SizedBox(height: 8),
-              _buildTaskDetailRow('Status', task.isCompleted ? 'Completed' : 'Pending'),
+              _buildTaskDetailRow(
+                'Status',
+                task.isCompleted ? 'Completed' : 'Pending',
+              ),
               if (task.description != null && task.description!.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 const Text(
@@ -390,20 +439,26 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
-                ...task.subtasks!.map((subtask) => Padding(
-                      padding: const EdgeInsets.only(left: 8, top: 4),
-                      child: Row(
-                        children: [
-                          Icon(
-                            subtask.isCompleted ? Icons.check_box : Icons.check_box_outline_blank,
-                            size: 16,
-                            color: subtask.isCompleted ? Colors.green : Colors.grey,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(subtask.title)),
-                        ],
-                      ),
-                    )),
+                ...task.subtasks!.map(
+                  (subtask) => Padding(
+                    padding: const EdgeInsets.only(left: 8, top: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          subtask.isCompleted
+                              ? Icons.check_box
+                              : Icons.check_box_outline_blank,
+                          size: 16,
+                          color: subtask.isCompleted
+                              ? Colors.green
+                              : Colors.grey,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(subtask.title)),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ],
           ),
@@ -422,10 +477,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '$label: ',
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
+        Text('$label: ', style: const TextStyle(fontWeight: FontWeight.bold)),
         Expanded(
           child: Text(
             value,
@@ -450,15 +502,21 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     ];
 
     final urgentThisWeek = _tasks.where((task) {
-      if (task.listName != _activeList || task.deadline == null || task.isCompleted) {
+      if (task.listName != _activeList ||
+          task.deadline == null ||
+          task.isCompleted) {
         return false;
       }
       final diff = task.deadline!.difference(DateTime.now()).inHours;
       return diff >= 0 && diff <= 168;
     }).length;
 
-    final dismissedTasks = _completedTasks.where((task) => task.listName == _activeList).length;
-    final activeEvents = _events.where((event) => event.listName == _activeList).toList();
+    final dismissedTasks = _completedTasks
+        .where((task) => task.listName == _activeList)
+        .length;
+    final activeEvents = _events
+        .where((event) => event.listName == _activeList)
+        .toList();
 
     return Scaffold(
       key: _scaffoldKey,
@@ -485,16 +543,6 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         ),
         centerTitle: true,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.lightbulb_outline, color: Colors.white),
-            tooltip: 'Quick Input',
-            onPressed: _navigateToInputPage,
-          ),
-          IconButton(
-            icon: const Icon(Icons.event, color: Colors.white),
-            tooltip: 'View Events',
-            onPressed: _navigateToViewEventPage,
-          ),
           IconButton(
             icon: const Icon(Icons.history, color: Colors.white),
             tooltip: 'View Records',
@@ -546,10 +594,18 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                 Expanded(
                   child: DropdownButton<String>(
                     isExpanded: true,
-                    value: _sortOptions.contains(_sortBy) ? _sortBy : _sortOptions.first,
+                    value: _sortOptions.contains(_sortBy)
+                        ? _sortBy
+                        : _sortOptions.first,
                     items: const [
-                      DropdownMenuItem(value: 'Priority', child: Text('Sort by Priority')),
-                      DropdownMenuItem(value: 'Deadline', child: Text('Sort by Deadline')),
+                      DropdownMenuItem(
+                        value: 'Priority',
+                        child: Text('Sort by Priority'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'Deadline',
+                        child: Text('Sort by Deadline'),
+                      ),
                     ],
                     onChanged: (value) {
                       if (value != null && _sortOptions.contains(value)) {
@@ -573,7 +629,9 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: orderedSections.map((section) => Chip(label: Text(section))).toList(),
+                children: orderedSections
+                    .map((section) => Chip(label: Text(section)))
+                    .toList(),
               ),
             ],
             const SizedBox(height: 12),
@@ -597,6 +655,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           ],
         ),
       ),
+      bottomNavigationBar: _buildBottomNavigation(context),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showAddDialog(context),
         backgroundColor: const Color.fromARGB(255, 67, 195, 144),
@@ -634,7 +693,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     }
   }
 
-  Future<String?> _askForName({required String title, required String label, String? hint}) async {
+  Future<String?> _askForName({
+    required String title,
+    required String label,
+    String? hint,
+  }) async {
     final controller = TextEditingController();
     final value = await showDialog<String>(
       context: context,
@@ -642,10 +705,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         title: Text(title),
         content: TextField(
           controller: controller,
-          decoration: InputDecoration(
-            labelText: label,
-            hintText: hint,
-          ),
+          decoration: InputDecoration(labelText: label, hintText: hint),
         ),
         actions: [
           TextButton(
@@ -676,10 +736,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               padding: EdgeInsets.all(16),
               child: Text(
                 'Lists',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
               ),
             ),
             Expanded(
@@ -754,9 +811,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             ],
           ),
           const SizedBox(height: 8),
-          for (final task in tasks) ...[
-            _buildTaskTile(task),
-          ],
+          for (final task in tasks) ...[_buildTaskTile(task)],
         ],
       ),
     );
@@ -780,27 +835,32 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               task.title,
               style: TextStyle(
                 color: Colors.black,
-                decoration: task.isCompleted ? TextDecoration.lineThrough : null,
+                decoration: task.isCompleted
+                    ? TextDecoration.lineThrough
+                    : null,
               ),
             ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  task.deadline != null ? 'Deadline: ${_formatDateTime(task.deadline!)}' : 'Deadline: None',
+                  task.deadline != null
+                      ? 'Deadline: ${_formatDateTime(task.deadline!)}'
+                      : 'Deadline: None',
                   style: TextStyle(
                     color: _deadlineTextColor(task),
                     fontSize: 13,
                   ),
                 ),
-                Text(
-                  'Priority: ${task.priority}',
-                  style: TextStyle(
-                    color: _priorityColor(task),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                if (task.priority != null)
+                  Text(
+                    'Priority: ${task.priority}',
+                    style: TextStyle(
+                      color: _priorityColor(task),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
                 if (task.description != null && task.description!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
@@ -814,20 +874,25 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                   ),
               ],
             ),
-            trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: _priorityColor(task).withOpacity(0.15),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                task.priority,
-                style: TextStyle(
-                  color: _priorityColor(task),
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+            trailing: task.priority != null
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _priorityColor(task).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      task.priority!,
+                      style: TextStyle(
+                        color: _priorityColor(task),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  )
+                : null,
           ),
         ),
         if (task.subtasks != null && task.subtasks!.isNotEmpty)
@@ -860,27 +925,96 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             fontSize: 14,
           ),
         ),
-        subtitle: Text(
-          subtask.deadline != null ? 'Deadline: ${_formatDateTime(subtask.deadline!)}' : 'Deadline: None',
-          style: TextStyle(
-            color: _deadlineTextColor(subtask),
-            fontSize: 12,
-          ),
-        ),
-        trailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: _priorityColor(subtask).withOpacity(0.12),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            subtask.priority,
-            style: TextStyle(
-              color: _priorityColor(subtask),
-              fontSize: 12,
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              subtask.deadline != null
+                  ? 'Deadline: ${_formatDateTime(subtask.deadline!)}'
+                  : 'Deadline: None',
+              style: TextStyle(
+                color: _deadlineTextColor(subtask),
+                fontSize: 12,
+              ),
             ),
+            if (subtask.priority != null)
+              Text(
+                'Priority: ${subtask.priority}',
+                style: TextStyle(
+                  color: _priorityColor(subtask),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+          ],
+        ),
+        trailing: subtask.priority != null
+            ? Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _priorityColor(subtask).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  subtask.priority!,
+                  style: TextStyle(
+                    color: _priorityColor(subtask),
+                    fontSize: 12,
+                  ),
+                ),
+              )
+            : null,
+      ),
+    );
+  }
+
+  void _showEventDetails(Event event) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(event.title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildTaskDetailRow(
+                'Status',
+                event.status,
+                _eventStatusColor(event),
+              ),
+              const SizedBox(height: 8),
+              _buildTaskDetailRow('Section', event.section),
+              const SizedBox(height: 8),
+              _buildTaskDetailRow(
+                'When',
+                event.timeRangeDisplay,
+                _eventDeadlineColor(event),
+              ),
+              const SizedBox(height: 8),
+              _buildTaskDetailRow(
+                'Notification',
+                event.notificationEnabled ? 'Enabled' : 'Disabled',
+              ),
+              if (event.description != null &&
+                  event.description!.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Description:',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(event.description!),
+              ],
+            ],
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }
@@ -916,10 +1050,8 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                 elevation: 1,
                 margin: const EdgeInsets.symmetric(vertical: 4),
                 child: ListTile(
-                  leading: Icon(
-                    Icons.event,
-                    color: _eventStatusColor(event),
-                  ),
+                  onTap: () => _showEventDetails(event),
+                  leading: Icon(Icons.event, color: _eventStatusColor(event)),
                   title: Text(
                     event.title,
                     style: const TextStyle(
@@ -938,7 +1070,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                         ),
                       ),
                       Text(
-                        'Section: ${event.section} | Notification: ${event.notificationEnabled ? \"On\" : \"Off\"}',
+                        'Section: ${event.section} | Notification: ${event.notificationEnabled ? "On" : "Off"}',
                         style: const TextStyle(
                           color: Colors.black54,
                           fontSize: 12,
@@ -946,25 +1078,70 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                       ),
                     ],
                   ),
-                  trailing: DropdownButton<String>(
-                    value: event.status,
-                    underline: Container(),
-                    items: const [
-                      DropdownMenuItem(value: 'Ongoing', child: Text('Ongoing')),
-                      DropdownMenuItem(value: 'Completed', child: Text('Completed')),
-                      DropdownMenuItem(value: 'Done', child: Text('Done')),
-                      DropdownMenuItem(value: 'Missed', child: Text('Missed')),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        _onEventStatusChanged(event, value);
-                      }
-                    },
+                  trailing: IconButton(
+                    icon: const Icon(Icons.info_outline),
+                    tooltip: 'Event details',
+                    onPressed: () => _showEventDetails(event),
                   ),
                 ),
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBottomNavigation(BuildContext context) {
+    final primaryColor = const Color.fromARGB(255, 67, 195, 144);
+    final baseStyle = ElevatedButton.styleFrom(
+      backgroundColor: primaryColor,
+      foregroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
+
+    final activeStyle = ElevatedButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: primaryColor,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      side: BorderSide(color: primaryColor.withValues(alpha: 0.6)),
+    );
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _navigateToInputPage,
+                style: baseStyle,
+                icon: const Icon(Icons.lightbulb_outline),
+                label: const Text('Quick Input'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _navigateToViewEventPage,
+                style: baseStyle,
+                icon: const Icon(Icons.event),
+                label: const Text('View Events'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () {},
+                style: activeStyle,
+                icon: const Icon(Icons.menu_book_outlined),
+                label: const Text('View Tasks'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
