@@ -14,7 +14,9 @@
       "Bash(flutter attach:*)",
       "Bash(timeout /t 5 /nobreak)",
       "Bash(git add:*)",
-      "Bash(git commit:*)"
+      "Bash(git commit:*)",
+      "Read(//c/Users/user/Desktop/Testing/testing/lib/**)",
+      "Read(//c/Users/user/Desktop/Testing/testing/**)"
     ],
     "deny": [],
     "ask": []

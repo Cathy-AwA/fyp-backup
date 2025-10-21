@@ -3,6 +3,10 @@ import '../models/task.dart';
 import '../models/event.dart';
 import '../widgets/add_task_dialog.dart';
 import '../widgets/time_tracking_dialog.dart';
+import '../widgets/edit_task_dialog.dart';
+import '../widgets/edit_event_dialog.dart';
+import '../widgets/bottom_navigation_bar.dart';
+import '../utils/app_utils.dart';
 import '../services/auth_service.dart';
 import 'record_page.dart';
 import 'view_event_page.dart';
@@ -353,269 +357,28 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     });
   }
 
-  Color _deadlineTextColor(Task task) {
-    if (task.deadline == null) return Colors.black54;
-    final now = DateTime.now();
-    final diff = task.deadline!.difference(now).inHours;
-    if (diff <= 168) {
-      return Colors.red;
-    } else {
-      return Colors.black54;
-    }
-  }
-
-  String _formatDateTime(DateTime value) {
-    return '${value.year}/${value.month.toString().padLeft(2, '0')}/${value.day.toString().padLeft(2, '0')} '
-        '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
-  }
-
-  Color _priorityColor(Task task) {
-    final priority = task.priority;
-    if (priority == null) {
-      return Colors.grey;
-    }
-    switch (priority) {
-      case 'P1':
-        return Colors.red;
-      case 'P2':
-        return Colors.orange;
-      case 'P3':
-        return Colors.blue;
-      case 'P4':
-        return Colors.grey;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  Color _eventStatusColor(Event event) {
-    switch (event.status) {
-      case 'Completed':
-      case 'Done':
-        return Colors.green;
-      case 'Ongoing':
-        return Colors.blue;
-      case 'Missed':
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  Color _eventDeadlineColor(Event event) {
-    final deadline = event.referenceEnd;
-    if (deadline == null) return Colors.black54;
-    final now = DateTime.now();
-    final diff = deadline.difference(now).inHours;
-    if (diff <= 168) {
-      return Colors.red;
-    } else {
-      return Colors.black54;
-    }
-  }
 
   void _showEditTaskDialog(Task task) {
-    final titleController = TextEditingController(text: task.title);
-    final descriptionController = TextEditingController(text: task.description ?? '');
-    String selectedPriority = task.priority ?? 'P3';
-    DateTime? selectedDeadline = task.deadline;
-    String selectedSection = task.section;
-    final sectionController = TextEditingController();
-
     showDialog(
       context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Edit Task'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: titleController,
-                    decoration: const InputDecoration(
-                      labelText: 'Task Title',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: descriptionController,
-                    decoration: const InputDecoration(
-                      labelText: 'Description',
-                      border: OutlineInputBorder(),
-                    ),
-                    maxLines: 3,
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    value: _sections.contains(selectedSection) ? selectedSection : _sections.first,
-                    decoration: const InputDecoration(
-                      labelText: 'Section',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: _sections
-                        .map((section) => DropdownMenuItem(
-                              value: section,
-                              child: Text(section),
-                            ))
-                        .toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setDialogState(() {
-                          selectedSection = value;
-                        });
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: sectionController,
-                    decoration: InputDecoration(
-                      labelText: 'Create new section',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: const Icon(Icons.add),
-                        onPressed: () {
-                          final newSection = sectionController.text.trim();
-                          if (newSection.isNotEmpty && !_sections.contains(newSection)) {
-                            setState(() {
-                              _ensureSectionExists(newSection);
-                            });
-                            sectionController.clear();
-                            setDialogState(() {
-                              selectedSection = newSection;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    value: selectedPriority,
-                    decoration: const InputDecoration(
-                      labelText: 'Priority',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: const ['P1', 'P2', 'P3', 'P4']
-                        .map((priority) => DropdownMenuItem(
-                              value: priority,
-                              child: Text(priority),
-                            ))
-                        .toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setDialogState(() {
-                          selectedPriority = value;
-                        });
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton(
-                    onPressed: () async {
-                      final date = await showDatePicker(
-                        context: context,
-                        initialDate: selectedDeadline ?? DateTime.now(),
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime(2030),
-                      );
-                      if (date != null && context.mounted) {
-                        final time = await showTimePicker(
-                          context: context,
-                          initialTime: selectedDeadline != null
-                              ? TimeOfDay.fromDateTime(selectedDeadline!)
-                              : TimeOfDay.now(),
-                        );
-                        if (time != null) {
-                          setDialogState(() {
-                            selectedDeadline = DateTime(
-                              date.year,
-                              date.month,
-                              date.day,
-                              time.hour,
-                              time.minute,
-                            );
-                          });
-                        }
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color.fromARGB(255, 67, 195, 144),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      minimumSize: const Size(double.infinity, 48),
-                    ),
-                    child: Text(
-                      selectedDeadline != null
-                          ? 'Deadline: ${_formatDateTime(selectedDeadline!)}'
-                          : 'Set Deadline',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  titleController.dispose();
-                  descriptionController.dispose();
-                  sectionController.dispose();
-                },
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  if (titleController.text.trim().isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Task title cannot be empty')),
-                    );
-                    return;
-                  }
-
-                  setState(() {
-                    final index = _tasks.indexOf(task);
-                    if (index != -1) {
-                      _tasks[index] = Task(
-                        title: titleController.text.trim(),
-                        description: descriptionController.text.trim(),
-                        priority: selectedPriority,
-                        deadline: selectedDeadline,
-                        section: selectedSection,
-                        listName: task.listName,
-                        isCompleted: task.isCompleted,
-                        subtasks: task.subtasks,
-                        notificationTime: task.notificationTime,
-                        createdAt: task.createdAt,
-                        completedAt: task.completedAt,
-                        manualTimeMinutes: task.manualTimeMinutes,
-                      );
-                    }
-                    _ensureSectionExists(selectedSection);
-                  });
-
-                  Navigator.pop(context);
-                  titleController.dispose();
-                  descriptionController.dispose();
-                  sectionController.dispose();
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Task updated successfully')),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color.fromARGB(255, 67, 195, 144),
-                ),
-                child: const Text('Save', style: TextStyle(color: Colors.white)),
-              ),
-            ],
-          ),
-        );
-      },
+      builder: (context) => EditTaskDialog(
+        task: task,
+        availableSections: List<String>.from(_sections),
+        onSectionCreated: (section) {
+          setState(() {
+            _ensureSectionExists(section);
+          });
+        },
+        onTaskUpdated: (updatedTask) {
+          setState(() {
+            final index = _tasks.indexOf(task);
+            if (index != -1) {
+              _tasks[index] = updatedTask;
+            }
+            _ensureSectionExists(updatedTask.section);
+          });
+        },
+      ),
     );
   }
 
@@ -649,20 +412,6 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     );
   }
 
-  Widget _buildTaskDetailRow(String label, String value, [Color? valueColor]) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('$label: ', style: const TextStyle(fontWeight: FontWeight.bold)),
-        Expanded(
-          child: Text(
-            value,
-            style: TextStyle(color: valueColor ?? Colors.black),
-          ),
-        ),
-      ],
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1034,10 +783,10 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               children: [
                 Text(
                   task.deadline != null
-                      ? 'Deadline: ${_formatDateTime(task.deadline!)}'
+                      ? 'Deadline: ${AppUtils.formatDateTime(task.deadline!)}'
                       : 'Deadline: None',
                   style: TextStyle(
-                    color: _deadlineTextColor(task),
+                    color: AppUtils.taskDeadlineColor(task.deadline),
                     fontSize: 13,
                   ),
                 ),
@@ -1045,7 +794,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                   Text(
                     'Priority: ${task.priority}',
                     style: TextStyle(
-                      color: _priorityColor(task),
+                      color: AppUtils.priorityColor(task.priority),
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1070,13 +819,13 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: _priorityColor(task).withValues(alpha: 0.15),
+                      color: AppUtils.priorityColor(task.priority).withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       task.priority!,
                       style: TextStyle(
-                        color: _priorityColor(task),
+                        color: AppUtils.priorityColor(task.priority),
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -1119,10 +868,10 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           children: [
             Text(
               subtask.deadline != null
-                  ? 'Deadline: ${_formatDateTime(subtask.deadline!)}'
+                  ? 'Deadline: ${AppUtils.formatDateTime(subtask.deadline!)}'
                   : 'Deadline: None',
               style: TextStyle(
-                color: _deadlineTextColor(subtask),
+                color: AppUtils.taskDeadlineColor(subtask.deadline),
                 fontSize: 12,
               ),
             ),
@@ -1130,7 +879,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               Text(
                 'Priority: ${subtask.priority}',
                 style: TextStyle(
-                  color: _priorityColor(subtask),
+                  color: AppUtils.priorityColor(subtask.priority),
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
@@ -1141,13 +890,13 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             ? Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: _priorityColor(subtask).withValues(alpha: 0.12),
+                  color: AppUtils.priorityColor(subtask.priority).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   subtask.priority!,
                   style: TextStyle(
-                    color: _priorityColor(subtask),
+                    color: AppUtils.priorityColor(subtask.priority),
                     fontSize: 12,
                   ),
                 ),
@@ -1158,240 +907,26 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   void _showEditEventDialog(Event event) {
-    final titleController = TextEditingController(text: event.title);
-    final descriptionController = TextEditingController(text: event.description ?? '');
-    DateTime? selectedStartTime = event.startTime;
-    DateTime? selectedEndTime = event.endTime;
-    String selectedSection = event.section;
-    bool notificationEnabled = event.notificationEnabled;
-    final sectionController = TextEditingController();
-
     showDialog(
       context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Edit Event'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: titleController,
-                    decoration: const InputDecoration(
-                      labelText: 'Event Title',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: descriptionController,
-                    decoration: const InputDecoration(
-                      labelText: 'Description',
-                      border: OutlineInputBorder(),
-                    ),
-                    maxLines: 3,
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: _sections.contains(selectedSection) ? selectedSection : _sections.first,
-                    decoration: const InputDecoration(
-                      labelText: 'Section',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: _sections
-                        .map((section) => DropdownMenuItem(
-                              value: section,
-                              child: Text(section),
-                            ))
-                        .toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setDialogState(() {
-                          selectedSection = value;
-                        });
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: sectionController,
-                    decoration: InputDecoration(
-                      labelText: 'Create new section',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: const Icon(Icons.add),
-                        onPressed: () {
-                          final newSection = sectionController.text.trim();
-                          if (newSection.isNotEmpty && !_sections.contains(newSection)) {
-                            setState(() {
-                              _ensureSectionExists(newSection);
-                            });
-                            sectionController.clear();
-                            setDialogState(() {
-                              selectedSection = newSection;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton(
-                    onPressed: () async {
-                      final date = await showDatePicker(
-                        context: context,
-                        initialDate: selectedStartTime ?? DateTime.now(),
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime(2030),
-                      );
-                      if (date != null && context.mounted) {
-                        final time = await showTimePicker(
-                          context: context,
-                          initialTime: selectedStartTime != null
-                              ? TimeOfDay.fromDateTime(selectedStartTime!)
-                              : TimeOfDay.now(),
-                        );
-                        if (time != null) {
-                          setDialogState(() {
-                            selectedStartTime = DateTime(
-                              date.year,
-                              date.month,
-                              date.day,
-                              time.hour,
-                              time.minute,
-                            );
-                          });
-                        }
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color.fromARGB(255, 67, 195, 144),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      minimumSize: const Size(double.infinity, 48),
-                    ),
-                    child: Text(
-                      selectedStartTime != null
-                          ? 'Start: ${_formatDateTime(selectedStartTime!)}'
-                          : 'Set Start Time',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ElevatedButton(
-                    onPressed: () async {
-                      final date = await showDatePicker(
-                        context: context,
-                        initialDate: selectedEndTime ?? selectedStartTime ?? DateTime.now(),
-                        firstDate: selectedStartTime ?? DateTime.now(),
-                        lastDate: DateTime(2030),
-                      );
-                      if (date != null && context.mounted) {
-                        final time = await showTimePicker(
-                          context: context,
-                          initialTime: selectedEndTime != null
-                              ? TimeOfDay.fromDateTime(selectedEndTime!)
-                              : TimeOfDay.now(),
-                        );
-                        if (time != null) {
-                          setDialogState(() {
-                            selectedEndTime = DateTime(
-                              date.year,
-                              date.month,
-                              date.day,
-                              time.hour,
-                              time.minute,
-                            );
-                          });
-                        }
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color.fromARGB(255, 67, 195, 144),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      minimumSize: const Size(double.infinity, 48),
-                    ),
-                    child: Text(
-                      selectedEndTime != null
-                          ? 'End: ${_formatDateTime(selectedEndTime!)}'
-                          : 'Set End Time',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  CheckboxListTile(
-                    title: const Text('Enable Notification'),
-                    value: notificationEnabled,
-                    onChanged: (value) {
-                      setDialogState(() {
-                        notificationEnabled = value ?? false;
-                      });
-                    },
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  titleController.dispose();
-                  descriptionController.dispose();
-                  sectionController.dispose();
-                },
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  if (titleController.text.trim().isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Event title cannot be empty')),
-                    );
-                    return;
-                  }
-                  if (selectedStartTime == null || selectedEndTime == null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Please set both start and end times')),
-                    );
-                    return;
-                  }
-
-                  setState(() {
-                    final index = _events.indexOf(event);
-                    if (index != -1) {
-                      _events[index] = Event(
-                        title: titleController.text.trim(),
-                        description: descriptionController.text.trim(),
-                        startTime: selectedStartTime!,
-                        endTime: selectedEndTime!,
-                        section: selectedSection,
-                        listName: event.listName,
-                        status: event.status,
-                        notificationEnabled: notificationEnabled,
-                      );
-                    }
-                    _ensureSectionExists(selectedSection);
-                  });
-
-                  Navigator.pop(context);
-                  titleController.dispose();
-                  descriptionController.dispose();
-                  sectionController.dispose();
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Event updated successfully')),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color.fromARGB(255, 67, 195, 144),
-                ),
-                child: const Text('Save', style: TextStyle(color: Colors.white)),
-              ),
-            ],
-          ),
-        );
-      },
+      builder: (context) => EditEventDialog(
+        event: event,
+        availableSections: List<String>.from(_sections),
+        onSectionCreated: (section) {
+          setState(() {
+            _ensureSectionExists(section);
+          });
+        },
+        onEventUpdated: (updatedEvent) {
+          setState(() {
+            final index = _events.indexOf(event);
+            if (index != -1) {
+              _events[index] = updatedEvent;
+            }
+            _ensureSectionExists(updatedEvent.section);
+          });
+        },
+      ),
     );
   }
 
@@ -1458,7 +993,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                 child: ListTile(
                   onTap: () => _showEditEventDialog(event),
                   onLongPress: () => _confirmDeleteEvent(event),
-                  leading: Icon(Icons.event, color: _eventStatusColor(event)),
+                  leading: Icon(Icons.event, color: AppUtils.eventStatusColor(event.status)),
                   title: Text(
                     event.title,
                     style: const TextStyle(
@@ -1472,7 +1007,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                       Text(
                         'When: ${event.timeRangeDisplay}',
                         style: TextStyle(
-                          color: _eventDeadlineColor(event),
+                          color: AppUtils.eventDeadlineColor(event.referenceEnd),
                           fontSize: 13,
                         ),
                       ),
@@ -1494,57 +1029,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   Widget _buildBottomNavigation(BuildContext context) {
-    final primaryColor = const Color.fromARGB(255, 67, 195, 144);
-    final baseStyle = ElevatedButton.styleFrom(
-      backgroundColor: primaryColor,
-      foregroundColor: Colors.white,
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    );
-
-    final activeStyle = ElevatedButton.styleFrom(
-      backgroundColor: Colors.white,
-      foregroundColor: primaryColor,
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      side: BorderSide(color: primaryColor.withValues(alpha: 0.6)),
-    );
-
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Row(
-          children: [
-            Expanded(
-              child: ElevatedButton.icon(
-                onPressed: _navigateToInputPage,
-                style: baseStyle,
-                icon: const Icon(Icons.lightbulb_outline),
-                label: const Text('Quick Input'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: ElevatedButton.icon(
-                onPressed: _navigateToViewEventPage,
-                style: baseStyle,
-                icon: const Icon(Icons.event),
-                label: const Text('View Events'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: ElevatedButton.icon(
-                onPressed: () {},
-                style: activeStyle,
-                icon: const Icon(Icons.menu_book_outlined),
-                label: const Text('View Tasks'),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return AppBottomNavigationBar(
+      currentPage: NavigationPage.viewTasks,
+      onQuickInputTap: _navigateToInputPage,
+      onViewEventsTap: _navigateToViewEventPage,
+      onViewTasksTap: () {}, // Current page, no action
     );
   }
 

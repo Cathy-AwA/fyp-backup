@@ -1,28 +1,21 @@
-# This file configures the analyzer, which statically analyzes Dart code to
-# check for errors, warnings, and lints.
-#
-# The issues identified by the analyzer are surfaced in the UI of Dart-enabled
-# IDEs (https://dart.dev/tools#ides-and-editors). The analyzer can also be
-# invoked from the command line by running `flutter analyze`.
+include: package:flutter_lints/flutter.yaml # Include Flutter’s recommended lints
 
-# The following line activates a set of recommended lints for Flutter apps,
-# packages, and plugins designed to encourage good coding practices.
-include: package:flutter_lints/flutter.yaml
+analyzer:
+  plugins:
+    - dart_code_metrics # Enable DCM plugin
 
-linter:
-  # The lint rules applied to this project can be customized in the
-  # section below to disable rules from the `package:flutter_lints/flutter.yaml`
-  # included above or to enable additional rules. A list of all available lints
-  # and their documentation is published at https://dart.dev/lints.
-  #
-  # Instead of disabling a lint rule for the entire project in the
-  # section below, it can also be suppressed for a single line of code
-  # or a specific dart file by using the `// ignore: name_of_lint` and
-  # `// ignore_for_file: name_of_lint` syntax on the line or in the file
-  # producing the lint.
+dart_code_metrics:
+  metrics:
+    cyclomatic-complexity: 10 # Warn if complexity > 10 (stricter for cleaner code)
+    maintainability-index: 80 # Warn if index < 80 (aim for maintainable code)
+    number-of-parameters: 4 # Warn if function has > 4 parameters
+    maximum-nesting-level: 5 # Warn if nesting > 5 levels
+    lines-of-code: 50 # Warn if method > 50 lines
   rules:
-    # avoid_print: false  # Uncomment to disable the `avoid_print` rule
-    # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
-
-# Additional information about this file can be found at
-# https://dart.dev/guides/language/analysis-options
+    - avoid-unused-parameters # Flag unused parameters
+    - prefer-const-constructors # Enforce const constructors
+    - avoid-unnecessary-setstate # Avoid redundant setState calls
+    - prefer-single-widget-per-file # One widget per file for modularity
+  anti-patterns:
+    - long-method # Flag methods > 50 lines
+    - long-parameter-list # Flag excessive parameters
