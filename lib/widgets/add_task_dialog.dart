@@ -47,7 +47,11 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
   @override
   void initState() {
     super.initState();
-    _sections = ['not specific', ...widget.availableSections];
+    // Ensure no duplicates by filtering out 'not specific' from availableSections
+    _sections = [
+      'not specific',
+      ...widget.availableSections.where((s) => s != 'not specific')
+    ];
     _selectedSection = 'not specific';
   }
 
@@ -71,15 +75,19 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
       return;
     }
 
+    // Check if section already exists (case-sensitive)
     if (!_sections.contains(trimmed)) {
       setState(() {
+        // Add to local list
         _sections.add(trimmed);
         _selectedSection = trimmed;
         _sectionController.text = trimmed;
         _validationMessage = null;
       });
+      // Notify parent widget
       widget.onSectionCreated(trimmed);
     } else {
+      // Section already exists, just select it
       setState(() {
         _selectedSection = trimmed;
         _sectionController.text = trimmed;
@@ -209,11 +217,13 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
-              value: _sections.contains(_selectedSection)
+              value: (_selectedSection != null && _sections.contains(_selectedSection))
                   ? _selectedSection
                   : _sections.first,
               isExpanded: true,
               items: _sections
+                  .toSet() // Convert to set to ensure uniqueness, then back to list
+                  .toList()
                   .map(
                     (section) =>
                         DropdownMenuItem(value: section, child: Text(section)),
@@ -285,6 +295,7 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
       ],
     );
   }
+
 
   Widget _buildScheduleControls() {
     final theme = Theme.of(context);

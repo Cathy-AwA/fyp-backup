@@ -516,7 +516,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             const SizedBox(height: 12),
             Row(
               children: [
-                Expanded(
+                /*Expanded(
                   child: DropdownButton<String>(
                     isExpanded: true,
                     value: _sortOptions.contains(_sortBy)
@@ -532,6 +532,25 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                         child: Text('Sort by Deadline'),
                       ),
                     ],
+                    onChanged: (value) {
+                      if (value != null && _sortOptions.contains(value)) {
+                        setState(() {
+                          _sortBy = value;
+                        });
+                      }
+                    },
+                  ),
+                ),*/
+                Expanded(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: _sortOptions.contains(_sortBy) ? _sortBy : _sortOptions.first,
+                    items: _sortOptions
+                        .map((option) => DropdownMenuItem(
+                              value: option,
+                              child: Text('Sort by $option'),
+                            ))
+                        .toList(),
                     onChanged: (value) {
                       if (value != null && _sortOptions.contains(value)) {
                         setState(() {
