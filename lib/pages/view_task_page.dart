@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/task.dart';
 import '../models/event.dart';
+import '../widgets/add_list_dialog.dart';
+import '../widgets/add_section_dialog.dart';
 import '../widgets/add_task_dialog.dart';
 import '../widgets/time_tracking_dialog.dart';
 import '../widgets/edit_task_dialog.dart';
@@ -25,9 +27,9 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   String _userEmail = '';
 
-  final List<String> _lists = ['Study', 'Personal', 'Hobby'];
+  List<String> _lists = ['Study', 'Personal', 'Hobby'];
   String _activeList = 'Study';
-  final List<String> _sections = [
+  List<String> _sections = [
     'FYP',
     'Research',
     'Wellness',
@@ -574,7 +576,10 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: orderedSections
-                    .map((section) => Chip(label: Text(section)))
+                    .map((section) => Chip(
+                          key: ValueKey('chip_$section'),
+                          label: Text(section),
+                        ))
                     .toList(),
               ),
             ],
@@ -608,74 +613,128 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     );
   }
 
-  void _ensureSectionExists(String section) {
+  String? _ensureSectionExists(String section) {
     final trimmed = section.trim();
-    if (trimmed.isEmpty) return;
-    if (!_sections.contains(trimmed)) {
-      _sections.add(trimmed);
+    if (trimmed.isEmpty) {
+      return null;
     }
+
+    for (final existing in _sections) {
+      if (existing.toLowerCase() == trimmed.toLowerCase()) {
+        return existing;
+      }
+    }
+
+    _sections = [..._sections, trimmed];
+    return trimmed;
   }
 
-  void _ensureListExists(String listName) {
+  String? _ensureListExists(String listName) {
     final trimmed = listName.trim();
-    if (trimmed.isEmpty) return;
-    if (!_lists.contains(trimmed)) {
-      _lists.add(trimmed);
+    if (trimmed.isEmpty) {
+      return null;
     }
+
+    for (final existing in _lists) {
+      if (existing.toLowerCase() == trimmed.toLowerCase()) {
+        return existing;
+      }
+    }
+
+    _lists = [..._lists, trimmed];
+    return trimmed;
+  }
+
+  Future<void> _promptAddList() async {
+    final newList = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AddListDialog(
+        existingLists: _lists,
+      ),
+    );
+    if (!mounted || newList == null) {
+      return;
+    }
+
+    final trimmed = newList.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+
+    String? existingName;
+    for (final name in _lists) {
+      if (name.toLowerCase() == trimmed.toLowerCase()) {
+        existingName = name;
+        break;
+      }
+    }
+
+    final bool listWasCreated = existingName == null;
+    final String listToActivate = existingName ?? trimmed;
+
+    setState(() {
+      if (listWasCreated) {
+        _lists = [..._lists, trimmed];
+      }
+      _activeList = listToActivate;
+    });
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            listWasCreated
+                ? 'List "$listToActivate" created.'
+                : 'List "$listToActivate" already exists. Switched to it.',
+          ),
+        ),
+      );
   }
 
   Future<void> _promptAddSection() async {
-    final result = await _askForName(
-      title: 'Create section',
-      label: 'Section name',
-      hint: 'FYP',
+    final newSection = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AddSectionDialog(
+        existingSections: _sections,
+      ),
     );
-    if (!mounted) return;
-
-    if (result != null) {
-      setState(() {
-        _ensureSectionExists(result);
-      });
+    if (!mounted || newSection == null) {
+      return;
     }
-  }
 
-  Future<String?> _askForName({
-    required String title,
-    required String label,
-    String? hint,
-  }) async {
-    final controller = TextEditingController();
-    try {
-      final value = await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(title),
-          content: TextField(
-            controller: controller,
-            decoration: InputDecoration(labelText: label, hintText: hint),
-            onSubmitted: (value) {
-              Navigator.pop(dialogContext, value.trim());
-            },
+    final trimmed = newSection.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+
+    final lower = trimmed.toLowerCase();
+    final existingSection = _sections.firstWhere(
+      (section) => section.toLowerCase() == lower,
+      orElse: () => '',
+    );
+    final bool sectionWasCreated = existingSection.isEmpty;
+    final String sectionLabel = sectionWasCreated ? trimmed : existingSection;
+
+    setState(() {
+      if (sectionWasCreated) {
+        _sections = [..._sections, trimmed];
+      }
+    });
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            sectionWasCreated
+                ? 'Section "$sectionLabel" created.'
+                : 'Section "$sectionLabel" already exists.',
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
-              child: const Text('Add'),
-            ),
-          ],
         ),
       );
-      if (value == null || value.trim().isEmpty) {
-        return null;
-      }
-      return value.trim();
-    } finally {
-      controller.dispose();
-    }
   }
 
   Drawer _buildListDrawer() {
@@ -696,6 +755,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                 children: [
                   for (final listName in _lists)
                     ListTile(
+                      key: ValueKey('list_tile_$listName'),
                       title: Text(listName),
                       selected: listName == _activeList,
                       onTap: () {
@@ -712,23 +772,10 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               leading: const Icon(Icons.add),
               title: const Text('Add list'),
               onTap: () async {
-                Navigator.of(context).pop(); // Close drawer first
-                // Add a small delay to ensure drawer is fully closed
-                await Future.delayed(const Duration(milliseconds: 100));
+                Navigator.of(context).pop();
+                await Future.delayed(const Duration(milliseconds: 200));
                 if (!mounted) return;
-
-                final newList = await _askForName(
-                  title: 'Create list',
-                  label: 'List name',
-                );
-                if (!mounted) return;
-
-                if (newList != null) {
-                  setState(() {
-                    _ensureListExists(newList);
-                    _activeList = newList;
-                  });
-                }
+                await _promptAddList();
               },
             ),
           ],
@@ -739,6 +786,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
   Widget _buildSectionBlock(String section, List<Task> tasks) {
     return Container(
+      key: ValueKey('section_block_$section'),
       decoration: BoxDecoration(
         color: Colors.grey[100],
         borderRadius: BorderRadius.circular(12),
@@ -767,7 +815,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             ],
           ),
           const SizedBox(height: 8),
-          for (final task in tasks) ...[_buildTaskTile(task)],
+          for (final task in tasks) _buildTaskTile(task),
         ],
       ),
     );
@@ -775,6 +823,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
   Widget _buildTaskTile(Task task) {
     return Column(
+      key: ValueKey('task_${task.title}_${task.createdAt.millisecondsSinceEpoch}'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Card(
@@ -1007,6 +1056,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           else
             ...events.map(
               (event) => Card(
+                key: ValueKey('event_${event.title}_${event.startTime?.millisecondsSinceEpoch ?? 0}_${event.endTime?.millisecondsSinceEpoch ?? 0}'),
                 elevation: 1,
                 margin: const EdgeInsets.symmetric(vertical: 4),
                 child: ListTile(
@@ -1062,12 +1112,14 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       builder: (context) => AddTaskDialog(
         onTaskAdded: (task) {
           setState(() {
+            _ensureListExists(task.listName);
             _ensureSectionExists(task.section);
             _tasks.add(task);
           });
         },
         onEventAdded: (event) {
           setState(() {
+            _ensureListExists(event.listName);
             _ensureSectionExists(event.section);
             _events.add(event);
           });
