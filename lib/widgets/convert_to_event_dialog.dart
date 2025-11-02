@@ -9,6 +9,8 @@ class ConvertToEventDialog extends StatefulWidget {
   final List<String> availableSections;
   final Function(String) onSectionCreated;
   final Function(Event) onEventCreated;
+  final String? initialSection;
+  final DateTime? initialDate;
 
   const ConvertToEventDialog({
     super.key,
@@ -17,6 +19,8 @@ class ConvertToEventDialog extends StatefulWidget {
     required this.availableSections,
     required this.onSectionCreated,
     required this.onEventCreated,
+    this.initialSection,
+    this.initialDate,
   });
 
   @override
@@ -35,9 +39,20 @@ class _ConvertToEventDialogState extends State<ConvertToEventDialog> {
   void initState() {
     super.initState();
     _sectionController = TextEditingController();
-    _selectedSection = widget.availableSections.isNotEmpty
-        ? widget.availableSections.first
-        : null;
+
+    // Use initial section if provided
+    if (widget.initialSection != null && widget.initialSection!.isNotEmpty) {
+      _selectedSection = widget.initialSection;
+    } else if (widget.availableSections.isNotEmpty) {
+      _selectedSection = widget.availableSections.first;
+    }
+
+    // Use initial date if provided (set as start time)
+    if (widget.initialDate != null) {
+      _selectedStartTime = widget.initialDate;
+      // Set end time to 1 hour after start time
+      _selectedEndTime = widget.initialDate!.add(const Duration(hours: 1));
+    }
   }
 
   @override

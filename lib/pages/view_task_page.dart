@@ -7,6 +7,7 @@ import '../widgets/add_task_dialog.dart';
 import '../widgets/time_tracking_dialog.dart';
 import '../widgets/edit_task_dialog.dart';
 import '../widgets/edit_event_dialog.dart';
+import '../widgets/move_to_dialog.dart';
 import '../widgets/bottom_navigation_bar.dart';
 import '../utils/app_utils.dart';
 import '../services/auth_service.dart';
@@ -29,13 +30,16 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
   List<String> _lists = ['Study', 'Personal', 'Hobby'];
   String _activeList = 'Study';
-  List<String> _sections = [
-    'FYP',
-    'Research',
-    'Wellness',
-    'Outdoors',
-    'Home',
-  ];
+
+  // Map of list name -> sections
+  final Map<String, List<String>> _listSections = {
+    'Study': ['FYP', 'Research'],
+    'Personal': ['Wellness', 'Home'],
+    'Hobby': ['Outdoors'],
+  };
+
+  // Helper getter for current list's sections
+  List<String> get _sections => _listSections[_activeList] ?? [];
 
   final List<Task> _tasks = [
     Task(
@@ -414,6 +418,290 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     );
   }
 
+  Future<void> _showMoveTaskDialog(Task task) async {
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (context) => MoveToDialog(
+        listSections: _listSections,
+        currentList: task.listName,
+        currentSection: task.section,
+        lists: _lists,
+        isSection: false,
+      ),
+    );
+
+    if (result != null && mounted) {
+      final newList = result['list']!;
+      final newSection = result['section']!;
+
+      setState(() {
+        final index = _tasks.indexOf(task);
+        if (index != -1) {
+          // Create a new task with updated list and section
+          _tasks[index] = Task(
+            title: task.title,
+            deadline: task.deadline,
+            priority: task.priority,
+            listName: newList,
+            section: newSection,
+            isCompleted: task.isCompleted,
+            notificationTime: task.notificationTime,
+            subtasks: task.subtasks,
+            description: task.description,
+            createdAt: task.createdAt,
+            completedAt: task.completedAt,
+            manualTimeMinutes: task.manualTimeMinutes,
+          );
+
+          // Update subtasks if they exist
+          if (task.subtasks != null && task.subtasks!.isNotEmpty) {
+            _tasks[index] = Task(
+              title: task.title,
+              deadline: task.deadline,
+              priority: task.priority,
+              listName: newList,
+              section: newSection,
+              isCompleted: task.isCompleted,
+              notificationTime: task.notificationTime,
+              subtasks: task.subtasks!.map((subtask) => Task(
+                title: subtask.title,
+                deadline: subtask.deadline,
+                priority: subtask.priority,
+                listName: newList,
+                section: newSection,
+                isCompleted: subtask.isCompleted,
+                notificationTime: subtask.notificationTime,
+                description: subtask.description,
+                createdAt: subtask.createdAt,
+                completedAt: subtask.completedAt,
+                manualTimeMinutes: subtask.manualTimeMinutes,
+              )).toList(),
+              description: task.description,
+              createdAt: task.createdAt,
+              completedAt: task.completedAt,
+              manualTimeMinutes: task.manualTimeMinutes,
+            );
+          }
+        }
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Task moved to "$newList" > "$newSection"'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showMoveSectionDialog(String section) async {
+    final result = await showDialog<Map<String, String?>>(
+      context: context,
+      builder: (context) => MoveToDialog(
+        listSections: _listSections,
+        currentList: _activeList,
+        currentSection: section,
+        lists: _lists,
+        isSection: true,
+      ),
+    );
+
+    if (result != null && mounted) {
+      final newList = result['list']!;
+
+      // Get all tasks in this section
+      final tasksToMove = _tasks
+          .where((task) => task.listName == _activeList && task.section == section)
+          .toList();
+
+      // Get all events in this section
+      final eventsToMove = _events
+          .where((event) => event.listName == _activeList && event.section == section)
+          .toList();
+
+      setState(() {
+        // Move all tasks
+        for (final task in tasksToMove) {
+          final index = _tasks.indexOf(task);
+          if (index != -1) {
+            _tasks[index] = Task(
+              title: task.title,
+              deadline: task.deadline,
+              priority: task.priority,
+              listName: newList,
+              section: section, // Keep same section name
+              isCompleted: task.isCompleted,
+              notificationTime: task.notificationTime,
+              subtasks: task.subtasks?.map((subtask) => Task(
+                title: subtask.title,
+                deadline: subtask.deadline,
+                priority: subtask.priority,
+                listName: newList,
+                section: section,
+                isCompleted: subtask.isCompleted,
+                notificationTime: subtask.notificationTime,
+                description: subtask.description,
+                createdAt: subtask.createdAt,
+                completedAt: subtask.completedAt,
+                manualTimeMinutes: subtask.manualTimeMinutes,
+              )).toList(),
+              description: task.description,
+              createdAt: task.createdAt,
+              completedAt: task.completedAt,
+              manualTimeMinutes: task.manualTimeMinutes,
+            );
+          }
+        }
+
+        // Move all events
+        for (final event in eventsToMove) {
+          final index = _events.indexOf(event);
+          if (index != -1) {
+            _events[index] = Event(
+              title: event.title,
+              status: event.status,
+              startTime: event.startTime,
+              endTime: event.endTime,
+              listName: newList,
+              section: section, // Keep same section name
+              notificationEnabled: event.notificationEnabled,
+              description: event.description,
+            );
+          }
+        }
+
+        // Remove section from current list
+        final currentSections = _listSections[_activeList] ?? [];
+        _listSections[_activeList] = currentSections
+            .where((s) => s != section)
+            .toList();
+
+        // Add section to new list if it doesn't exist
+        final newListSections = _listSections[newList] ?? [];
+        if (!newListSections.contains(section)) {
+          _listSections[newList] = [...newListSections, section];
+        }
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Section "$section" moved to "$newList" with ${tasksToMove.length} task(s) and ${eventsToMove.length} event(s)',
+          ),
+        ),
+      );
+    }
+  }
+
+  void _showTaskOptionsMenu(Task task) {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.drive_file_move, color: Colors.blue),
+              title: const Text('Move To'),
+              onTap: () {
+                Navigator.pop(context);
+                _showMoveTaskDialog(task);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete, color: Colors.red),
+              title: const Text('Delete'),
+              onTap: () {
+                Navigator.pop(context);
+                _confirmDeleteTask(task);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.cancel, color: Colors.grey),
+              title: const Text('Cancel'),
+              onTap: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showSectionOptionsMenu(String section) {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.drive_file_move, color: Colors.blue),
+              title: const Text('Move Section To Another List'),
+              subtitle: const Text('Move entire section with all tasks'),
+              onTap: () {
+                Navigator.pop(context);
+                _showMoveSectionDialog(section);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete, color: Colors.red),
+              title: const Text('Delete Section'),
+              subtitle: const Text('Remove section (tasks will be kept)'),
+              onTap: () {
+                Navigator.pop(context);
+                _confirmDeleteSection(section);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.cancel, color: Colors.grey),
+              title: const Text('Cancel'),
+              onTap: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmDeleteSection(String section) {
+    // Count tasks in this section
+    final tasksInSection = _tasks
+        .where((task) => task.listName == _activeList && task.section == section)
+        .length;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Section'),
+        content: Text(
+          'Are you sure you want to delete section "$section"?\n\n'
+          '${tasksInSection > 0 ? "$tasksInSection task(s) in this section will NOT be deleted and will remain in the list." : "This section has no tasks."}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              setState(() {
+                final currentSections = _listSections[_activeList] ?? [];
+                _listSections[_activeList] = currentSections
+                    .where((s) => s != section)
+                    .toList();
+              });
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Section "$section" deleted')),
+              );
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -423,10 +711,14 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       tasksBySection.putIfAbsent(task.section, () => []).add(task);
     }
 
+    // Show all sections as chips, not just those with tasks
     final orderedSections = [
-      ..._sections.where(tasksBySection.containsKey),
+      ..._sections,
       ...tasksBySection.keys.where((section) => !_sections.contains(section)),
     ];
+
+    // Only show section blocks for sections that have tasks
+    final sectionsWithTasks = orderedSections.where(tasksBySection.containsKey).toList();
 
     final urgentThisWeek = _tasks.where((task) {
       if (task.listName != _activeList ||
@@ -594,7 +886,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                     )
                   : ListView(
                       children: [
-                        for (final section in orderedSections)
+                        for (final section in sectionsWithTasks)
                           _buildSectionBlock(section, tasksBySection[section]!),
                         const SizedBox(height: 16),
                         _buildEventBlock(activeEvents),
@@ -619,13 +911,15 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       return null;
     }
 
-    for (final existing in _sections) {
+    final currentListSections = _listSections[_activeList] ?? [];
+    for (final existing in currentListSections) {
       if (existing.toLowerCase() == trimmed.toLowerCase()) {
         return existing;
       }
     }
 
-    _sections = [..._sections, trimmed];
+    // Add section to current list's sections
+    _listSections[_activeList] = [...currentListSections, trimmed];
     return trimmed;
   }
 
@@ -675,6 +969,8 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     setState(() {
       if (listWasCreated) {
         _lists = [..._lists, trimmed];
+        // Initialize empty sections list for new list
+        _listSections[trimmed] = [];
       }
       _activeList = listToActivate;
     });
@@ -710,7 +1006,8 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     }
 
     final lower = trimmed.toLowerCase();
-    final existingSection = _sections.firstWhere(
+    final currentListSections = _listSections[_activeList] ?? [];
+    final existingSection = currentListSections.firstWhere(
       (section) => section.toLowerCase() == lower,
       orElse: () => '',
     );
@@ -719,7 +1016,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
     setState(() {
       if (sectionWasCreated) {
-        _sections = [..._sections, trimmed];
+        _listSections[_activeList] = [...currentListSections, trimmed];
       }
     });
 
@@ -730,8 +1027,8 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         SnackBar(
           content: Text(
             sectionWasCreated
-                ? 'Section "$sectionLabel" created.'
-                : 'Section "$sectionLabel" already exists.',
+                ? 'Section "$sectionLabel" created in "$_activeList" list.'
+                : 'Section "$sectionLabel" already exists in "$_activeList" list.',
           ),
         ),
       );
@@ -793,29 +1090,48 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         border: Border.all(color: Colors.green.shade100, width: 1),
       ),
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(
-                section,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                  color: Colors.green,
-                ),
+          GestureDetector(
+            onLongPress: () => _showSectionOptionsMenu(section),
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+              child: Row(
+                children: [
+                  Text(
+                    section,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: Colors.green,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${tasks.length} task${tasks.length == 1 ? '' : 's'}',
+                    style: const TextStyle(color: Colors.black54),
+                  ),
+                  const Spacer(),
+                  const Icon(
+                    Icons.more_vert,
+                    size: 18,
+                    color: Colors.grey,
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Text(
-                '${tasks.length} task${tasks.length == 1 ? '' : 's'}',
-                style: const TextStyle(color: Colors.black54),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 8),
-          for (final task in tasks) _buildTaskTile(task),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final task in tasks) _buildTaskTile(task),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -831,7 +1147,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           margin: const EdgeInsets.symmetric(vertical: 4),
           child: ListTile(
             onTap: () => _showEditTaskDialog(task),
-            onLongPress: () => _confirmDeleteTask(task),
+            onLongPress: () => _showTaskOptionsMenu(task),
             leading: Checkbox(
               value: task.isCompleted,
               onChanged: (_) => _toggleTaskCompletion(task),

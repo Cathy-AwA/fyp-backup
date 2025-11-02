@@ -14,6 +14,7 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../widgets/convert_to_task_dialog.dart';
 import '../widgets/convert_to_event_dialog.dart';
 import '../widgets/bottom_navigation_bar.dart';
+import '../widgets/shortcut_text_field.dart';
 import 'hold_future_page.dart';
 import 'waiting_for_page.dart';
 
@@ -24,12 +25,18 @@ class QuickIdea {
   final DateTime createdAt;
   final IdeaType type;
   final String? filePath; // For images and voice recordings
+  final String? priority; // Parsed from #P1-P4
+  final DateTime? deadline; // Parsed from @date
+  final String? section; // Parsed from /section
 
   QuickIdea({
     required this.content,
     required this.createdAt,
     required this.type,
     this.filePath,
+    this.priority,
+    this.deadline,
+    this.section,
   });
 }
 
@@ -80,14 +87,121 @@ class _InputPageState extends State<InputPage> {
     super.dispose();
   }
 
+  // Parse shortcuts from text like "task1 #P2 @Tomorrow /FYP"
+  Map<String, dynamic> _parseShortcuts(String text) {
+    String? priority;
+    DateTime? deadline;
+    String? section;
+    String cleanedContent = text;
+
+    // Parse priority: #P1, #P2, #P3, #P4
+    final priorityRegex = RegExp(r'#(P[1-4])\b');
+    final priorityMatch = priorityRegex.firstMatch(text);
+    if (priorityMatch != null) {
+      priority = priorityMatch.group(1);
+      // Remove priority tag from content
+      cleanedContent = cleanedContent.replaceAll(RegExp(r'#P[1-4]\b'), '');
+    }
+
+    // Parse section: /SectionName
+    final sectionRegex = RegExp(r'/(\S+)');
+    final sectionMatch = sectionRegex.firstMatch(text);
+    if (sectionMatch != null) {
+      section = sectionMatch.group(1);
+      // Remove section tag from content
+      cleanedContent = cleanedContent.replaceAll(RegExp(r'/\S+'), '');
+    }
+
+    // Parse date: @Today, @Tomorrow, etc., or @YYYY/MM/DD format
+    final dateRegex = RegExp(r'@(\S+)');
+    final dateMatch = dateRegex.firstMatch(text);
+    if (dateMatch != null) {
+      final dateStr = dateMatch.group(1)!;
+
+      // Try to parse common date keywords
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day, 17, 0);
+
+      switch (dateStr.toLowerCase()) {
+        case 'today':
+          deadline = today;
+          break;
+        case 'tomorrow':
+          deadline = today.add(const Duration(days: 1));
+          break;
+        case 'nextmonday':
+          deadline = _getNextWeekday(today, DateTime.monday);
+          break;
+        case 'nextfriday':
+          deadline = _getNextWeekday(today, DateTime.friday);
+          break;
+        default:
+          // Try to parse YYYY/MM/DD format
+          final dateFormatRegex = RegExp(r'(\d{4})/(\d{2})/(\d{2})');
+          final dateFormatMatch = dateFormatRegex.firstMatch(dateStr);
+          if (dateFormatMatch != null) {
+            try {
+              final year = int.parse(dateFormatMatch.group(1)!);
+              final month = int.parse(dateFormatMatch.group(2)!);
+              final day = int.parse(dateFormatMatch.group(3)!);
+              deadline = DateTime(year, month, day, 17, 0);
+            } catch (e) {
+              // Invalid date format, ignore
+            }
+          }
+      }
+
+      // Remove date tag from content
+      cleanedContent = cleanedContent.replaceAll(RegExp(r'@\S+'), '');
+    }
+
+    // Clean up extra whitespace
+    cleanedContent = cleanedContent.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+    return {
+      'priority': priority,
+      'deadline': deadline,
+      'section': section,
+      'cleanedContent': cleanedContent,
+    };
+  }
+
+  DateTime _getNextWeekday(DateTime from, int weekday) {
+    final base = DateTime(from.year, from.month, from.day);
+    final delta = (weekday - base.weekday + 7) % 7;
+    final daysToAdd = delta == 0 ? 7 : delta;
+    return base.add(Duration(days: daysToAdd));
+  }
+
+  Color _getPriorityColor(String priority) {
+    switch (priority) {
+      case 'P1':
+        return Colors.red;
+      case 'P2':
+        return Colors.orange;
+      case 'P3':
+        return Colors.blue;
+      case 'P4':
+        return Colors.grey;
+      default:
+        return Colors.grey;
+    }
+  }
+
   void _addIdea() {
     if (_ideaController.text.trim().isNotEmpty) {
+      final text = _ideaController.text.trim();
+      final parsed = _parseShortcuts(text);
+
       setState(() {
         _ideas.add(
           QuickIdea(
-            content: _ideaController.text.trim(),
+            content: parsed['cleanedContent'] as String,
             createdAt: DateTime.now(),
             type: IdeaType.text,
+            priority: parsed['priority'] as String?,
+            deadline: parsed['deadline'] as DateTime?,
+            section: parsed['section'] as String?,
           ),
         );
         _ideaController.clear();
@@ -607,12 +721,19 @@ class _InputPageState extends State<InputPage> {
                 return;
               }
 
+              // Reparse shortcuts from the edited text
+              final text = contentController.text.trim();
+              final parsed = _parseShortcuts(text);
+
               setState(() {
                 _ideas[index] = QuickIdea(
-                  content: contentController.text.trim(),
+                  content: parsed['cleanedContent'] as String,
                   createdAt: idea.createdAt,
                   type: idea.type,
                   filePath: idea.filePath,
+                  priority: parsed['priority'] as String?,
+                  deadline: parsed['deadline'] as DateTime?,
+                  section: parsed['section'] as String?,
                 );
               });
 
@@ -737,6 +858,8 @@ class _InputPageState extends State<InputPage> {
         ideaContent: idea.content,
         currentListName: widget.currentListName,
         availableSections: List<String>.from(_availableSections),
+        initialSection: idea.section,
+        initialDate: idea.deadline,
         onSectionCreated: (section) {
           setState(() {
             _availableSections.add(section);
@@ -769,6 +892,9 @@ class _InputPageState extends State<InputPage> {
         ideaContent: idea.content,
         currentListName: widget.currentListName,
         availableSections: List<String>.from(_availableSections),
+        initialPriority: idea.priority,
+        initialDeadline: idea.deadline,
+        initialSection: idea.section,
         onSectionCreated: (section) {
           setState(() {
             _availableSections.add(section);
@@ -973,15 +1099,29 @@ class _InputPageState extends State<InputPage> {
             Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  child: ShortcutTextField(
                     controller: _ideaController,
+                    availableSections: _availableSections,
+                    showQuickButtons: false,
                     decoration: InputDecoration(
                       hintText: 'Enter an idea...',
+                      helperText: 'Tips: Use # for priority, @ for date, / for section',
+                      helperMaxLines: 2,
+                      helperStyle: const TextStyle(fontSize: 10, color: Colors.blue),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
                     ),
                     onSubmitted: (_) => _addIdea(),
+                    onPrioritySelected: (priority) {
+                      // Shortcuts in quick input just insert text inline for fast capture
+                    },
+                    onDateSelected: (date) {
+                      // Shortcuts in quick input just insert text inline for fast capture
+                    },
+                    onSectionSelected: (section) {
+                      // Shortcuts in quick input just insert text inline for fast capture
+                    },
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1170,6 +1310,85 @@ class _InputPageState extends State<InputPage> {
                                   color: Colors.black54,
                                 ),
                               ),
+                              // Display parsed metadata
+                              if (idea.priority != null || idea.deadline != null || idea.section != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    children: [
+                                      if (idea.priority != null)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: _getPriorityColor(idea.priority!).withValues(alpha: 0.15),
+                                            borderRadius: BorderRadius.circular(4),
+                                            border: Border.all(
+                                              color: _getPriorityColor(idea.priority!),
+                                              width: 1,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            idea.priority!,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: _getPriorityColor(idea.priority!),
+                                            ),
+                                          ),
+                                        ),
+                                      if (idea.deadline != null)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: Colors.blue.withValues(alpha: 0.15),
+                                            borderRadius: BorderRadius.circular(4),
+                                            border: Border.all(color: Colors.blue, width: 1),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(Icons.calendar_today, size: 10, color: Colors.blue),
+                                              const SizedBox(width: 2),
+                                              Text(
+                                                '${idea.deadline!.month}/${idea.deadline!.day}/${idea.deadline!.year}',
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Colors.blue,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      if (idea.section != null)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: Colors.orange.withValues(alpha: 0.15),
+                                            borderRadius: BorderRadius.circular(4),
+                                            border: Border.all(color: Colors.orange, width: 1),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(Icons.folder, size: 10, color: Colors.orange),
+                                              const SizedBox(width: 2),
+                                              Text(
+                                                idea.section!,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Colors.orange,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
                               if (idea.type == IdeaType.email)
                                 GestureDetector(
                                   onTap: () async {

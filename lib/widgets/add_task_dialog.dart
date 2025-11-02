@@ -96,8 +96,29 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
     }
   }
 
+  // Parse shortcuts from text and remove metadata tags
+  String _cleanTitle(String text) {
+    String cleanedText = text;
+
+    // Remove priority tags: #P1, #P2, #P3, #P4
+    cleanedText = cleanedText.replaceAll(RegExp(r'#P[1-4]\b'), '');
+
+    // Remove section tags: /SectionName
+    cleanedText = cleanedText.replaceAll(RegExp(r'/\S+'), '');
+
+    // Remove date tags: @Date
+    cleanedText = cleanedText.replaceAll(RegExp(r'@\S+'), '');
+
+    // Clean up extra whitespace
+    cleanedText = cleanedText.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+    return cleanedText;
+  }
+
   void _handleSave() {
-    final title = _titleController.text.trim();
+    final rawTitle = _titleController.text.trim();
+    final title = _cleanTitle(rawTitle);
+
     if (title.isEmpty) {
       setState(() => _validationMessage = 'Please give this item a title.');
       return;
@@ -155,7 +176,7 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
     final subtasks = subtaskTitles
         .map(
           (subtaskTitle) => Task(
-            title: subtaskTitle,
+            title: _cleanTitle(subtaskTitle),
             listName: widget.currentListName,
             section: sectionName,
           ),
@@ -244,48 +265,47 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
           child: TextButton.icon(
             onPressed: () async {
               final controller = TextEditingController();
-              try {
-                final newSection = await showDialog<String>(
-                  context: context,
-                  builder: (dialogContext) => AlertDialog(
-                    title: const Text('Add section'),
-                    content: TextField(
-                      controller: controller,
-                      decoration: const InputDecoration(
-                        labelText: 'Section name',
-                        hintText: 'e.g. FYP',
-                      ),
-                      autofocus: true,
-                      onSubmitted: (value) {
-                        final trimmed = value.trim();
+              final newSection = await showDialog<String>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Add section'),
+                  content: TextField(
+                    controller: controller,
+                    decoration: const InputDecoration(
+                      labelText: 'Section name',
+                      hintText: 'e.g. FYP',
+                    ),
+                    autofocus: true,
+                    onSubmitted: (value) {
+                      final trimmed = value.trim();
+                      if (trimmed.isNotEmpty) {
+                        Navigator.pop(dialogContext, trimmed);
+                      }
+                    },
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogContext),
+                      child: const Text('Cancel'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () {
+                        final trimmed = controller.text.trim();
                         if (trimmed.isNotEmpty) {
                           Navigator.pop(dialogContext, trimmed);
                         }
                       },
+                      child: const Text('Add'),
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialogContext),
-                        child: const Text('Cancel'),
-                      ),
-                      ElevatedButton(
-                        onPressed: () {
-                          final trimmed = controller.text.trim();
-                          if (trimmed.isNotEmpty) {
-                            Navigator.pop(dialogContext, trimmed);
-                          }
-                        },
-                        child: const Text('Add'),
-                      ),
-                    ],
-                  ),
-                );
+                  ],
+                ),
+              );
 
-                if (mounted && newSection != null && newSection.trim().isNotEmpty) {
-                  _createSection(newSection);
-                }
-              } finally {
-                controller.dispose();
+              // Dispose controller after dialog is closed
+              controller.dispose();
+
+              if (mounted && newSection != null && newSection.trim().isNotEmpty) {
+                _createSection(newSection);
               }
             },
             icon: const Icon(Icons.add),
@@ -678,80 +698,498 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Add item'),
-      content: SingleChildScrollView(
+  Widget _buildBottomActionBar() {
+    final theme = Theme.of(context);
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: theme.dividerColor.withValues(alpha: 0.3),
+            width: 1,
+          ),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      child: Row(
+        children: [
+          _ActionButton(
+            icon: Icons.calendar_today,
+            label: _getDateLabel(),
+            color: theme.colorScheme.primary,
+            onTap: _showDateTimePicker,
+          ),
+          const SizedBox(width: 4),
+          _ActionButton(
+            icon: Icons.flag,
+            label: _getPriorityLabel(),
+            color: _selectedPriority != null
+                ? _priorityColors[_selectedPriority]!
+                : Colors.grey,
+            onTap: _showPriorityPicker,
+          ),
+          const SizedBox(width: 4),
+          _ActionButton(
+            icon: Icons.folder,
+            label: _getSectionLabel(),
+            color: Colors.orange,
+            onTap: _showSectionPicker,
+          ),
+          const SizedBox(width: 4),
+          _ActionButton(
+            icon: Icons.more_horiz,
+            label: 'More',
+            color: Colors.grey,
+            onTap: _showMoreOptions,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _getDateLabel() {
+    if (_dueDateTime != null) {
+      return '${_dueDateTime!.month}/${_dueDateTime!.day}';
+    } else if (_startDateTime != null && _endDateTime != null) {
+      return '${_startDateTime!.month}/${_startDateTime!.day}';
+    }
+    return 'Date';
+  }
+
+  String _getPriorityLabel() {
+    return _selectedPriority ?? 'Priority';
+  }
+
+  String _getSectionLabel() {
+    return _selectedSection ?? 'Section';
+  }
+
+  void _showDateTimePicker() {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.event),
+              title: const Text('Set deadline'),
+              onTap: () {
+                Navigator.pop(context);
+                _selectDeadline();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.access_time),
+              title: const Text('Set duration (event)'),
+              onTap: () {
+                Navigator.pop(context);
+                _selectDuration();
+              },
+            ),
+            if (_dueDateTime != null || _startDateTime != null)
+              ListTile(
+                leading: const Icon(Icons.clear),
+                title: const Text('Clear date'),
+                onTap: () {
+                  setState(() {
+                    _dueDateTime = null;
+                    _startDateTime = null;
+                    _endDateTime = null;
+                    _scheduleType = 'none';
+                  });
+                  Navigator.pop(context);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _selectDeadline() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _dueDateTime ?? DateTime.now(),
+      firstDate: DateTime.now().subtract(const Duration(days: 1)),
+      lastDate: DateTime(DateTime.now().year + 5),
+    );
+    if (date == null || !mounted) return;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: _dueDateTime != null
+          ? TimeOfDay.fromDateTime(_dueDateTime!)
+          : const TimeOfDay(hour: 17, minute: 0),
+    );
+    if (time == null || !mounted) return;
+
+    setState(() {
+      _dueDateTime = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+      _startDateTime = null;
+      _endDateTime = null;
+      _scheduleType = 'date';
+    });
+  }
+
+  Future<void> _selectDuration() async {
+    final startDate = await showDatePicker(
+      context: context,
+      initialDate: _startDateTime ?? DateTime.now(),
+      firstDate: DateTime.now().subtract(const Duration(days: 1)),
+      lastDate: DateTime(DateTime.now().year + 5),
+    );
+    if (startDate == null || !mounted) return;
+
+    final startTime = await showTimePicker(
+      context: context,
+      initialTime: _startDateTime != null
+          ? TimeOfDay.fromDateTime(_startDateTime!)
+          : TimeOfDay.now(),
+    );
+    if (startTime == null || !mounted) return;
+
+    final endDate = await showDatePicker(
+      context: context,
+      initialDate: startDate,
+      firstDate: startDate,
+      lastDate: DateTime(DateTime.now().year + 5),
+    );
+    if (endDate == null || !mounted) return;
+
+    final endTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: startTime.hour + 1, minute: startTime.minute),
+    );
+    if (endTime == null || !mounted) return;
+
+    setState(() {
+      _startDateTime = DateTime(startDate.year, startDate.month, startDate.day, startTime.hour, startTime.minute);
+      _endDateTime = DateTime(endDate.year, endDate.month, endDate.day, endTime.hour, endTime.minute);
+      _dueDateTime = null;
+      _scheduleType = 'duration';
+    });
+  }
+
+  void _showPriorityPicker() {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextField(
-              controller: _titleController,
-              decoration: const InputDecoration(
-                labelText: 'Title',
-                hintText: 'What do you need to get done?',
-              ),
-              textCapitalization: TextCapitalization.sentences,
-              onChanged: (_) {
-                if (_validationMessage != null) {
-                  setState(() => _validationMessage = null);
-                }
-              },
-            ),
-            const SizedBox(height: 16),
-            Text('Priority', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            _buildPriorityChips(),
-            const SizedBox(height: 16),
-            Text('Section', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            _buildSectionSelector(),
-            const SizedBox(height: 16),
-            Text('Schedule', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            _buildScheduleControls(),
-            const SizedBox(height: 16),
-            Text(
-              'Subtasks (optional)',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            _buildSubtasksSection(),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _descriptionController,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Description',
-                hintText: 'Add extra details (optional)',
+            const Padding(
+              padding: EdgeInsets.all(8.0),
+              child: Text(
+                'Select Priority',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
             ),
-            if (_validationMessage != null) ...[
-              const SizedBox(height: 16),
-              Text(
-                _validationMessage!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ..._priorityColors.entries.map((entry) {
+              return ListTile(
+                leading: Icon(Icons.flag, color: entry.value),
+                title: Text(entry.key),
+                trailing: _selectedPriority == entry.key
+                    ? const Icon(Icons.check, color: Colors.green)
+                    : null,
+                onTap: () {
+                  setState(() {
+                    _selectedPriority = entry.key;
+                  });
+                  Navigator.pop(context);
+                },
+              );
+            }),
+            if (_selectedPriority != null)
+              ListTile(
+                leading: const Icon(Icons.clear),
+                title: const Text('Clear priority'),
+                onTap: () {
+                  setState(() {
+                    _selectedPriority = null;
+                  });
+                  Navigator.pop(context);
+                },
               ),
-            ],
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: _handleSave,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color.fromARGB(255, 67, 195, 144),
-            foregroundColor: Colors.white,
+    );
+  }
+
+  void _showSectionPicker() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        minChildSize: 0.4,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (context, scrollController) => Container(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(8.0),
+                child: Text(
+                  'Select Section',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+              TextField(
+                controller: _sectionController,
+                decoration: InputDecoration(
+                  hintText: 'Create new section',
+                  prefixIcon: const Icon(Icons.add),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.check),
+                    onPressed: () {
+                      if (_sectionController.text.trim().isNotEmpty) {
+                        _createSection(_sectionController.text.trim());
+                        _sectionController.clear();
+                        Navigator.pop(context);
+                      }
+                    },
+                  ),
+                ),
+                onSubmitted: (value) {
+                  if (value.trim().isNotEmpty) {
+                    _createSection(value.trim());
+                    _sectionController.clear();
+                    Navigator.pop(context);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: ListView(
+                  controller: scrollController,
+                  children: _sections.map((section) {
+                    return ListTile(
+                      leading: const Icon(Icons.folder, color: Colors.orange),
+                      title: Text(section),
+                      trailing: _selectedSection == section
+                          ? const Icon(Icons.check, color: Colors.green)
+                          : null,
+                      onTap: () {
+                        setState(() {
+                          _selectedSection = section;
+                        });
+                        Navigator.pop(context);
+                      },
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
           ),
-          child: const Text('Save'),
         ),
-      ],
+      ),
+    );
+  }
+
+  void _showMoreOptions() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.7,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        expand: false,
+        builder: (context, scrollController) => Container(
+          padding: const EdgeInsets.all(16),
+          child: ListView(
+            controller: scrollController,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(8.0),
+                child: Text(
+                  'More Options',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Subtasks', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              _buildSubtasksSection(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 600),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Title bar
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Add item',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            // Content
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Title input
+                    TextField(
+                      controller: _titleController,
+                      autofocus: true,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      decoration: const InputDecoration(
+                        hintText: 'Task name',
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      onChanged: (_) {
+                        if (_validationMessage != null) {
+                          setState(() => _validationMessage = null);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    // Description input
+                    TextField(
+                      controller: _descriptionController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Description',
+                        hintText: 'Add extra details (optional)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    if (_validationMessage != null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.error_outline, color: Colors.red, size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _validationMessage!,
+                                style: const TextStyle(color: Colors.red),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            // Bottom action bar
+            _buildBottomActionBar(),
+            // Save button
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: ElevatedButton(
+                onPressed: _handleSave,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  'Save',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 20, color: color),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: color,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -9,6 +9,9 @@ class ConvertToTaskDialog extends StatefulWidget {
   final List<String> availableSections;
   final Function(String) onSectionCreated;
   final Function(Task) onTaskCreated;
+  final String? initialPriority;
+  final DateTime? initialDeadline;
+  final String? initialSection;
 
   const ConvertToTaskDialog({
     super.key,
@@ -17,6 +20,9 @@ class ConvertToTaskDialog extends StatefulWidget {
     required this.availableSections,
     required this.onSectionCreated,
     required this.onTaskCreated,
+    this.initialPriority,
+    this.initialDeadline,
+    this.initialSection,
   });
 
   @override
@@ -34,9 +40,16 @@ class _ConvertToTaskDialogState extends State<ConvertToTaskDialog> {
   void initState() {
     super.initState();
     _sectionController = TextEditingController();
-    _selectedSection = widget.availableSections.isNotEmpty
-        ? widget.availableSections.first
-        : null;
+
+    // Use initial values if provided, otherwise use defaults
+    _selectedPriority = widget.initialPriority ?? 'P3';
+    _selectedDeadline = widget.initialDeadline;
+
+    if (widget.initialSection != null && widget.initialSection!.isNotEmpty) {
+      _selectedSection = widget.initialSection;
+    } else if (widget.availableSections.isNotEmpty) {
+      _selectedSection = widget.availableSections.first;
+    }
   }
 
   @override

@@ -33,6 +33,16 @@ class _RecordPageState extends State<RecordPage>
   final TextEditingController _taskSearchController = TextEditingController();
   final TextEditingController _eventSearchController = TextEditingController();
 
+  // Filter options
+  String? _selectedList;
+  String? _selectedSection;
+  String? _selectedPriority;
+  DateTimeRange? _dateRange;
+
+  // View options
+  bool _showTimeView = true; // true = time view, false = count view
+  bool _showFilters = false;
+
   @override
   void initState() {
     super.initState();
@@ -48,29 +58,83 @@ class _RecordPageState extends State<RecordPage>
   }
 
   List<Task> get _filteredTasks {
-    if (_taskSearchQuery.isEmpty) {
-      return widget.completedTasks;
+    var tasks = widget.completedTasks;
+
+    // Apply filters
+    if (_selectedList != null) {
+      tasks = tasks.where((task) => task.listName == _selectedList).toList();
     }
-    final query = _taskSearchQuery.toLowerCase();
-    return widget.completedTasks.where((task) {
-      return task.title.toLowerCase().contains(query) ||
-          task.section.toLowerCase().contains(query) ||
-          task.listName.toLowerCase().contains(query) ||
-          (task.priority?.toLowerCase().contains(query) ?? false);
-    }).toList();
+    if (_selectedSection != null) {
+      tasks = tasks
+          .where((task) => task.section == _selectedSection)
+          .toList();
+    }
+    if (_selectedPriority != null) {
+      tasks = tasks
+          .where((task) => task.priority == _selectedPriority)
+          .toList();
+    }
+    if (_dateRange != null) {
+      tasks = tasks.where((task) {
+        if (task.completedAt == null) return false;
+        final completedDate = DateTime(
+          task.completedAt!.year,
+          task.completedAt!.month,
+          task.completedAt!.day,
+        );
+        return completedDate.isAfter(_dateRange!.start.subtract(const Duration(days: 1))) &&
+            completedDate.isBefore(_dateRange!.end.add(const Duration(days: 1)));
+      }).toList();
+    }
+
+    // Apply search query
+    if (_taskSearchQuery.isNotEmpty) {
+      final query = _taskSearchQuery.toLowerCase();
+      tasks = tasks.where((task) {
+        return task.title.toLowerCase().contains(query) ||
+            task.section.toLowerCase().contains(query) ||
+            task.listName.toLowerCase().contains(query) ||
+            (task.priority?.toLowerCase().contains(query) ?? false);
+      }).toList();
+    }
+
+    return tasks;
   }
 
   List<Event> get _filteredEvents {
-    if (_eventSearchQuery.isEmpty) {
-      return widget.completedEvents;
+    var events = widget.completedEvents;
+
+    // Apply filters
+    if (_selectedList != null) {
+      events = events.where((event) => event.listName == _selectedList).toList();
     }
-    final query = _eventSearchQuery.toLowerCase();
-    return widget.completedEvents.where((event) {
-      return event.title.toLowerCase().contains(query) ||
-          event.section.toLowerCase().contains(query) ||
-          event.listName.toLowerCase().contains(query) ||
-          event.status.toLowerCase().contains(query);
-    }).toList();
+    if (_selectedSection != null) {
+      events = events
+          .where((event) => event.section == _selectedSection)
+          .toList();
+    }
+    if (_dateRange != null && events.isNotEmpty) {
+      events = events.where((event) {
+        final refDate = event.referenceEnd;
+        if (refDate == null) return false;
+        final eventDate = DateTime(refDate.year, refDate.month, refDate.day);
+        return eventDate.isAfter(_dateRange!.start.subtract(const Duration(days: 1))) &&
+            eventDate.isBefore(_dateRange!.end.add(const Duration(days: 1)));
+      }).toList();
+    }
+
+    // Apply search query
+    if (_eventSearchQuery.isNotEmpty) {
+      final query = _eventSearchQuery.toLowerCase();
+      events = events.where((event) {
+        return event.title.toLowerCase().contains(query) ||
+            event.section.toLowerCase().contains(query) ||
+            event.listName.toLowerCase().contains(query) ||
+            event.status.toLowerCase().contains(query);
+      }).toList();
+    }
+
+    return events;
   }
 
   Color _priorityColor(Task task) {
@@ -560,7 +624,7 @@ class _RecordPageState extends State<RecordPage>
 
   Map<String, int> _getSectionStats() {
     final Map<String, int> stats = {};
-    for (var task in widget.completedTasks) {
+    for (var task in _filteredTasks) {
       stats[task.section] = (stats[task.section] ?? 0) + 1;
     }
     return stats;
@@ -568,10 +632,82 @@ class _RecordPageState extends State<RecordPage>
 
   Map<String, int> _getListStats() {
     final Map<String, int> stats = {};
-    for (var task in widget.completedTasks) {
+    for (var task in _filteredTasks) {
       stats[task.listName] = (stats[task.listName] ?? 0) + 1;
     }
     return stats;
+  }
+
+  // Time-based statistics
+  Map<String, int> _getSectionTimeStats() {
+    final Map<String, int> stats = {};
+    for (var task in _filteredTasks) {
+      final time = task.timeTaken ?? 0;
+      stats[task.section] = (stats[task.section] ?? 0) + time;
+    }
+    return stats;
+  }
+
+  Map<String, int> _getListTimeStats() {
+    final Map<String, int> stats = {};
+    for (var task in _filteredTasks) {
+      final time = task.timeTaken ?? 0;
+      stats[task.listName] = (stats[task.listName] ?? 0) + time;
+    }
+    return stats;
+  }
+
+  int _getTotalTime() {
+    return _filteredTasks.fold<int>(
+      0,
+      (sum, task) => sum + (task.timeTaken ?? 0),
+    );
+  }
+
+  Map<String, int> _getEventSectionTimeStats() {
+    final Map<String, int> stats = {};
+    for (var event in _filteredEvents) {
+      if (event.hasDuration) {
+        final duration = event.endTime!.difference(event.startTime!).inMinutes;
+        stats[event.section] = (stats[event.section] ?? 0) + duration;
+      }
+    }
+    return stats;
+  }
+
+  Map<String, int> _getEventListTimeStats() {
+    final Map<String, int> stats = {};
+    for (var event in _filteredEvents) {
+      if (event.hasDuration) {
+        final duration = event.endTime!.difference(event.startTime!).inMinutes;
+        stats[event.listName] = (stats[event.listName] ?? 0) + duration;
+      }
+    }
+    return stats;
+  }
+
+  int _getEventTotalTime() {
+    return _filteredEvents.fold<int>(
+      0,
+      (sum, event) {
+        if (event.hasDuration) {
+          return sum + event.endTime!.difference(event.startTime!).inMinutes;
+        }
+        return sum;
+      },
+    );
+  }
+
+  Set<String> _getAllLists() {
+    return {...widget.completedTasks.map((t) => t.listName), ...widget.completedEvents.map((e) => e.listName)};
+  }
+
+  Set<String> _getAllSections() {
+    return {...widget.completedTasks.map((t) => t.section), ...widget.completedEvents.map((e) => e.section)};
+  }
+
+  Set<String> _getAllPriorities() {
+    return widget.completedTasks.where((t) => t.priority != null).map((t) => t.priority!).toSet();
   }
 
   String _formatDuration(int? minutes) {
@@ -579,7 +715,147 @@ class _RecordPageState extends State<RecordPage>
     if (minutes < 60) return '${minutes}m';
     final hours = minutes ~/ 60;
     final mins = minutes % 60;
-    return '${hours}h ${mins}m';
+    return mins > 0 ? '${hours}h ${mins}m' : '${hours}h';
+  }
+
+  void _clearAllFilters() {
+    setState(() {
+      _selectedList = null;
+      _selectedSection = null;
+      _selectedPriority = null;
+      _dateRange = null;
+    });
+  }
+
+  Widget _buildFilterChip(String label, VoidCallback onDeleted) {
+    return Chip(
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      onDeleted: onDeleted,
+      deleteIconColor: Colors.white,
+      backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+      labelStyle: const TextStyle(color: Colors.white),
+    );
+  }
+
+  Widget _buildFilterSection() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      color: Colors.grey[100],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Filters',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              TextButton(
+                onPressed: _clearAllFilters,
+                child: const Text('Clear All'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              // List filter
+              DropdownButton<String>(
+                hint: const Text('Select List'),
+                value: _selectedList,
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('All Lists')),
+                  ..._getAllLists().map((list) => DropdownMenuItem(
+                        value: list,
+                        child: Text(list),
+                      )),
+                ],
+                onChanged: (value) => setState(() => _selectedList = value),
+              ),
+              // Section filter
+              DropdownButton<String>(
+                hint: const Text('Select Section'),
+                value: _selectedSection,
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('All Sections')),
+                  ..._getAllSections().map((section) => DropdownMenuItem(
+                        value: section,
+                        child: Text(section),
+                      )),
+                ],
+                onChanged: (value) => setState(() => _selectedSection = value),
+              ),
+              // Priority filter (Tasks only)
+              if (_tabController.index == 0)
+                DropdownButton<String>(
+                  hint: const Text('Select Priority'),
+                  value: _selectedPriority,
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('All Priorities')),
+                    ..._getAllPriorities().map((priority) => DropdownMenuItem(
+                          value: priority,
+                          child: Text(priority),
+                        )),
+                  ],
+                  onChanged: (value) => setState(() => _selectedPriority = value),
+                ),
+              // Date range filter
+              ElevatedButton.icon(
+                onPressed: () async {
+                  final picked = await showDateRangePicker(
+                    context: context,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime.now(),
+                    initialDateRange: _dateRange,
+                  );
+                  if (picked != null) {
+                    setState(() => _dateRange = picked);
+                  }
+                },
+                icon: const Icon(Icons.date_range, size: 18),
+                label: Text(_dateRange != null
+                    ? '${_dateRange!.start.month}/${_dateRange!.start.day} - ${_dateRange!.end.month}/${_dateRange!.end.day}'
+                    : 'Date Range'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _dateRange != null
+                      ? const Color.fromARGB(255, 67, 195, 144)
+                      : null,
+                ),
+              ),
+            ],
+          ),
+          // Active filters display
+          if (_selectedList != null ||
+              _selectedSection != null ||
+              _selectedPriority != null ||
+              _dateRange != null) ...[
+            const SizedBox(height: 12),
+            const Text('Active Filters:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (_selectedList != null)
+                  _buildFilterChip('List: $_selectedList', () => setState(() => _selectedList = null)),
+                if (_selectedSection != null)
+                  _buildFilterChip('Section: $_selectedSection', () => setState(() => _selectedSection = null)),
+                if (_selectedPriority != null)
+                  _buildFilterChip('Priority: $_selectedPriority', () => setState(() => _selectedPriority = null)),
+                if (_dateRange != null)
+                  _buildFilterChip(
+                    'Date: ${_dateRange!.start.month}/${_dateRange!.start.day}-${_dateRange!.end.month}/${_dateRange!.end.day}',
+                    () => setState(() => _dateRange = null),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   List<PieChartSectionData> _buildPieChartSections(
@@ -624,15 +900,46 @@ class _RecordPageState extends State<RecordPage>
 
   @override
   Widget build(BuildContext context) {
-    final sectionStats = _getSectionStats();
-    final listStats = _getListStats();
-    final totalCompleted = widget.completedTasks.length;
+    final sectionStats = _showTimeView ? _getSectionTimeStats() : _getSectionStats();
+    final listStats = _showTimeView ? _getListTimeStats() : _getListStats();
+    final totalCompleted = _filteredTasks.length;
+    final totalTime = _getTotalTime();
 
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color.fromARGB(255, 67, 195, 144),
         title: const Text('Record', style: TextStyle(color: Colors.white)),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: Icon(_showFilters ? Icons.filter_alt : Icons.filter_alt_outlined),
+            onPressed: () => setState(() => _showFilters = !_showFilters),
+            tooltip: 'Toggle Filters',
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.view_module),
+            tooltip: 'View Options',
+            onSelected: (value) {
+              setState(() {
+                if (value == 'toggle_view') {
+                  _showTimeView = !_showTimeView;
+                }
+              });
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'toggle_view',
+                child: Row(
+                  children: [
+                    Icon(_showTimeView ? Icons.timer : Icons.check_circle),
+                    const SizedBox(width: 8),
+                    Text(_showTimeView ? 'Show Count View' : 'Show Time View'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           labelColor: Colors.white,
@@ -648,10 +955,13 @@ class _RecordPageState extends State<RecordPage>
         controller: _tabController,
         children: [
           // Tasks Tab
-          Column(
-            children: [
-              // Statistics Section
-              Container(
+          SingleChildScrollView(
+            child: Column(
+              children: [
+                // Filters Section
+                if (_showFilters) _buildFilterSection(),
+                // Statistics Section
+                Container(
                 margin: const EdgeInsets.all(16.0),
                 padding: const EdgeInsets.all(16.0),
                 decoration: BoxDecoration(
@@ -662,12 +972,21 @@ class _RecordPageState extends State<RecordPage>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Task Statistics',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _showTimeView ? 'Time Statistics' : 'Task Statistics',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Icon(
+                          _showTimeView ? Icons.timer : Icons.check_circle,
+                          color: const Color.fromARGB(255, 67, 195, 144),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -677,13 +996,28 @@ class _RecordPageState extends State<RecordPage>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Total Completed: $totalCompleted',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
+                              if (_showTimeView) ...[
+                                Text(
+                                  'Total Time: ${_formatDuration(totalTime)}',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color.fromARGB(255, 67, 195, 144),
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Tasks: $totalCompleted',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ] else
+                                Text(
+                                  'Total Completed: $totalCompleted',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                               const SizedBox(height: 8),
                               const Text(
                                 'By List:',
@@ -694,14 +1028,22 @@ class _RecordPageState extends State<RecordPage>
                               ),
                               const SizedBox(height: 4),
                               ...listStats.entries.map(
-                                (entry) => Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: Text(
-                                    '${entry.key}: ${entry.value}'
-                                    '${totalCompleted > 0 ? ' (${(entry.value / totalCompleted * 100).toStringAsFixed(1)}%)' : ''}',
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                ),
+                                (entry) {
+                                  final total = listStats.values.fold<int>(0, (sum, val) => sum + val);
+                                  final displayValue = _showTimeView
+                                      ? _formatDuration(entry.value)
+                                      : '${entry.value}';
+                                  final percentage = total > 0
+                                      ? (entry.value / total * 100).toStringAsFixed(1)
+                                      : '0.0';
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      '${entry.key}: $displayValue ($percentage%)',
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  );
+                                },
                               ),
                               const SizedBox(height: 8),
                               const Text(
@@ -713,14 +1055,22 @@ class _RecordPageState extends State<RecordPage>
                               ),
                               const SizedBox(height: 4),
                               ...sectionStats.entries.map(
-                                (entry) => Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: Text(
-                                    '${entry.key}: ${entry.value}'
-                                    '${totalCompleted > 0 ? ' (${(entry.value / totalCompleted * 100).toStringAsFixed(1)}%)' : ''}',
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                ),
+                                (entry) {
+                                  final total = sectionStats.values.fold<int>(0, (sum, val) => sum + val);
+                                  final displayValue = _showTimeView
+                                      ? _formatDuration(entry.value)
+                                      : '${entry.value}';
+                                  final percentage = total > 0
+                                      ? (entry.value / total * 100).toStringAsFixed(1)
+                                      : '0.0';
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      '${entry.key}: $displayValue ($percentage%)',
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  );
+                                },
                               ),
                             ],
                           ),
@@ -772,13 +1122,17 @@ class _RecordPageState extends State<RecordPage>
                   },
                 ),
               ),
-              Expanded(
-                child: _filteredTasks.isEmpty
-                    ? const Center(child: Text('No completed tasks'))
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: _filteredTasks.length,
-                        itemBuilder: (context, index) {
+              _filteredTasks.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(32.0),
+                      child: Center(child: Text('No completed tasks')),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: _filteredTasks.length,
+                      itemBuilder: (context, index) {
                           final task = _filteredTasks[index];
                           final listPercentage = totalCompleted > 0
                               ? ((listStats[task.listName] ?? 0) /
@@ -880,12 +1234,111 @@ class _RecordPageState extends State<RecordPage>
                           );
                         },
                       ),
+                ],
               ),
-            ],
-          ),
+            ),
           // Events Tab
-          Column(
-            children: [
+          SingleChildScrollView(
+            child: Column(
+              children: [
+              // Filters Section
+              if (_showFilters) _buildFilterSection(),
+              // Event Statistics Section
+              Container(
+                margin: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.all(16.0),
+                decoration: BoxDecoration(
+                  color: Colors.grey[100],
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade300),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _showTimeView ? 'Event Time Statistics' : 'Event Statistics',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Icon(
+                          _showTimeView ? Icons.timer : Icons.event,
+                          color: const Color.fromARGB(255, 67, 195, 144),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (_showTimeView) ...[
+                      Text(
+                        'Total Time: ${_formatDuration(_getEventTotalTime())}',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Color.fromARGB(255, 67, 195, 144),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Events: ${_filteredEvents.length}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'By List:',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      ..._getEventListTimeStats().entries.map(
+                        (entry) {
+                          final total = _getEventTotalTime();
+                          final percentage = total > 0
+                              ? (entry.value / total * 100).toStringAsFixed(1)
+                              : '0.0';
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              '${entry.key}: ${_formatDuration(entry.value)} ($percentage%)',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'By Section:',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      ..._getEventSectionTimeStats().entries.map(
+                        (entry) {
+                          final total = _getEventTotalTime();
+                          final percentage = total > 0
+                              ? (entry.value / total * 100).toStringAsFixed(1)
+                              : '0.0';
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              '${entry.key}: ${_formatDuration(entry.value)} ($percentage%)',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          );
+                        },
+                      ),
+                    ] else
+                      Text(
+                        'Total Events: ${_filteredEvents.length}',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: TextField(
@@ -915,13 +1368,17 @@ class _RecordPageState extends State<RecordPage>
                   },
                 ),
               ),
-              Expanded(
-                child: _filteredEvents.isEmpty
-                    ? const Center(child: Text('No completed events'))
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: _filteredEvents.length,
-                        itemBuilder: (context, index) {
+              _filteredEvents.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(32.0),
+                      child: Center(child: Text('No completed events')),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: _filteredEvents.length,
+                      itemBuilder: (context, index) {
                           final event = _filteredEvents[index];
                           return Card(
                             elevation: 2,
@@ -979,9 +1436,9 @@ class _RecordPageState extends State<RecordPage>
                           );
                         },
                       ),
+                ],
               ),
-            ],
-          ),
+            ),
         ],
       ),
     );
