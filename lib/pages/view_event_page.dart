@@ -1,0 +1,336 @@
+import 'package:flutter/material.dart';
+import 'package:table_calendar/table_calendar.dart';
+import '../models/event.dart';
+import '../widgets/add_event_dialog.dart';
+import '../widgets/bottom_navigation_bar.dart';
+import '../utils/app_utils.dart';
+
+class ViewEventPage extends StatefulWidget {
+  final List<Event> events;
+  final String currentListName;
+  final List<String> sections;
+  final ValueChanged<String> onSectionCreated;
+  final Function(Event) onEventAdded;
+
+  const ViewEventPage({
+    super.key,
+    required this.events,
+    required this.currentListName,
+    required this.sections,
+    required this.onSectionCreated,
+    required this.onEventAdded,
+  });
+
+  @override
+  State<ViewEventPage> createState() => _ViewEventPageState();
+}
+
+class _ViewEventPageState extends State<ViewEventPage> {
+  CalendarFormat _calendarFormat = CalendarFormat.month;
+  DateTime _focusedDay = DateTime.now();
+  DateTime? _selectedDay;
+  late List<String> _availableSections;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDay = _focusedDay;
+    _availableSections = [...widget.sections];
+  }
+
+  List<Event> _getEventsForDay(DateTime day) {
+    return widget.events.where((event) {
+      final start = event.startTime;
+      final end = event.endTime;
+      if (start == null && end == null) return false;
+
+      final rangeStart = DateTime(
+        (start ?? end)!.year,
+        (start ?? end)!.month,
+        (start ?? end)!.day,
+      );
+
+      final rangeEnd = DateTime(
+        (end ?? start)!.year,
+        (end ?? start)!.month,
+        (end ?? start)!.day,
+      );
+
+      final targetDay = DateTime(day.year, day.month, day.day);
+      return !targetDay.isBefore(rangeStart) && !targetDay.isAfter(rangeEnd);
+    }).toList();
+  }
+
+  void _registerSection(String section) {
+    final trimmed = section.trim();
+    if (trimmed.isEmpty) return;
+    if (!_availableSections.contains(trimmed)) {
+      setState(() {
+        _availableSections.add(trimmed);
+      });
+      widget.onSectionCreated(trimmed);
+    }
+  }
+
+
+  void _showEventDetails(Event event) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(event.title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildDetailRow('Status', event.status, AppUtils.eventStatusColor(event.status)),
+              const SizedBox(height: 8),
+              _buildDetailRow('List', event.listName),
+              const SizedBox(height: 8),
+              _buildDetailRow('Section', event.section),
+              const SizedBox(height: 8),
+              _buildDetailRow(
+                'Time',
+                event.timeRangeDisplay,
+                AppUtils.eventDeadlineColor(event.referenceEnd),
+              ),
+              const SizedBox(height: 8),
+              _buildDetailRow(
+                'Notification',
+                event.notificationEnabled ? 'Enabled' : 'Disabled',
+              ),
+              if (event.description != null &&
+                  event.description!.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Description:',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(event.description!),
+              ],
+              const SizedBox(height: 16),
+              if (event.referenceEnd != null &&
+                  event.referenceEnd!.isAfter(DateTime.now()))
+                Text(
+                  'Time remaining: ${AppUtils.getTimeRemaining(event.referenceEnd!)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value, [Color? valueColor]) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$label: ', style: const TextStyle(fontWeight: FontWeight.bold)),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(color: valueColor ?? Colors.black),
+          ),
+        ),
+      ],
+    );
+  }
+
+
+  void _showAddEventDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AddEventDialog(
+        currentListName: widget.currentListName,
+        availableSections: List<String>.from(_availableSections),
+        onSectionCreated: (section) {
+          _registerSection(section);
+          setState(() {});
+        },
+        onEventAdded: (event) {
+          widget.onEventAdded(event);
+          setState(() {});
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedDayEvents = _selectedDay != null
+        ? _getEventsForDay(_selectedDay!)
+        : <Event>[];
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+        title: const Text('View Events', style: TextStyle(color: Colors.white)),
+        centerTitle: true,
+      ),
+      body: Column(
+        children: [
+          TableCalendar<Event>(
+            firstDay: DateTime.utc(2020, 1, 1),
+            lastDay: DateTime.utc(2030, 12, 31),
+            focusedDay: _focusedDay,
+            selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
+            calendarFormat: _calendarFormat,
+            eventLoader: _getEventsForDay,
+            startingDayOfWeek: StartingDayOfWeek.monday,
+            calendarStyle: CalendarStyle(
+              outsideDaysVisible: false,
+              todayDecoration: BoxDecoration(
+                color: Colors.blue.shade200,
+                shape: BoxShape.circle,
+              ),
+              selectedDecoration: const BoxDecoration(
+                color: Color.fromARGB(255, 67, 195, 144),
+                shape: BoxShape.circle,
+              ),
+              markerDecoration: const BoxDecoration(
+                color: Colors.red,
+                shape: BoxShape.circle,
+              ),
+            ),
+            headerStyle: const HeaderStyle(
+              formatButtonVisible: true,
+              titleCentered: true,
+              formatButtonShowsNext: false,
+            ),
+            onDaySelected: (selectedDay, focusedDay) {
+              if (!isSameDay(_selectedDay, selectedDay)) {
+                setState(() {
+                  _selectedDay = selectedDay;
+                  _focusedDay = focusedDay;
+                });
+              }
+            },
+            onFormatChanged: (format) {
+              if (_calendarFormat != format) {
+                setState(() {
+                  _calendarFormat = format;
+                });
+              }
+            },
+            onPageChanged: (focusedDay) {
+              _focusedDay = focusedDay;
+            },
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: selectedDayEvents.isEmpty
+                ? Center(
+                    child: Text(
+                      'No events on ${_selectedDay?.month}/${_selectedDay?.day}/${_selectedDay?.year}',
+                      style: const TextStyle(color: Colors.black54),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: selectedDayEvents.length,
+                    itemBuilder: (context, index) {
+                      final event = selectedDayEvents[index];
+                      return Card(
+                        elevation: 2,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          onTap: () => _showEventDetails(event),
+                          leading: Icon(
+                            Icons.event,
+                            color: AppUtils.eventStatusColor(event.status),
+                            size: 32,
+                          ),
+                          title: Text(
+                            event.title,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w500,
+                              fontSize: 16,
+                            ),
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 4),
+                              Text(
+                                'Time: ${event.timeRangeDisplay}',
+                                style: TextStyle(
+                                  color: AppUtils.eventDeadlineColor(event.referenceEnd),
+                                  fontSize: 13,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppUtils.eventStatusColor(
+                                        event.status,
+                                      ).withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      event.status,
+                                      style: TextStyle(
+                                        color: AppUtils.eventStatusColor(event.status),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Section: ${event.section}',
+                                    style: const TextStyle(
+                                      color: Colors.black54,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.info_outline),
+                            tooltip: 'Event details',
+                            onPressed: () => _showEventDetails(event),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _showAddEventDialog,
+        backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+        child: const Icon(Icons.add, color: Colors.white),
+      ),
+      bottomNavigationBar: _buildBottomNavigation(context),
+    );
+  }
+
+  Widget _buildBottomNavigation(BuildContext context) {
+    return AppBottomNavigationBar(
+      currentPage: NavigationPage.viewEvents,
+      onQuickInputTap: () => Navigator.pop(context, 'quick_input'),
+      onViewEventsTap: () {}, // Current page, no action
+      onViewTasksTap: () => Navigator.pop(context, 'view_tasks'),
+    );
+  }
+}
