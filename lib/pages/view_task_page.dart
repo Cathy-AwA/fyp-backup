@@ -41,6 +41,8 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   // Helper getter for current list's sections
   List<String> get _sections => _listSections[_activeList] ?? [];
 
+  final Set<String> _selectedSections = <String>{};
+
   final List<Task> _tasks = [
     Task(
       title: 'Refine sprint backlog for demo week',
@@ -576,6 +578,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         _listSections[_activeList] = currentSections
             .where((s) => s != section)
             .toList();
+        _selectedSections.remove(section);
 
         // Add section to new list if it doesn't exist
         final newListSections = _listSections[newList] ?? [];
@@ -690,6 +693,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                 _listSections[_activeList] = currentSections
                     .where((s) => s != section)
                     .toList();
+                _selectedSections.remove(section);
               });
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
@@ -718,9 +722,19 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       ..._sections,
       ...tasksBySection.keys.where((section) => !_sections.contains(section)),
     ];
+    final orderedSectionsSet = orderedSections.toSet();
+    final selectedSections = _selectedSections
+        .where(orderedSectionsSet.contains)
+        .toSet();
 
     // Only show section blocks for sections that have tasks
-    final sectionsWithTasks = orderedSections.where(tasksBySection.containsKey).toList();
+    final sectionsWithTasks = orderedSections
+        .where(tasksBySection.containsKey)
+        .where(
+          (section) =>
+              selectedSections.isEmpty || selectedSections.contains(section),
+        )
+        .toList();
 
     final urgentThisWeek = _tasks.where((task) {
       if (task.listName != _activeList ||
@@ -735,8 +749,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     final dismissedTasks = _completedTasks
         .where((task) => task.listName == _activeList)
         .length;
-    final activeEvents = _events
-        .where((event) => event.listName == _activeList)
+    final visibleEvents = _events
+        .where((event) =>
+            event.listName == _activeList &&
+            (selectedSections.isEmpty ||
+                selectedSections.contains(event.section)))
         .toList();
 
     return Scaffold(
@@ -870,16 +887,30 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: orderedSections
-                    .map((section) => Chip(
+                    .map(
+                      (section) => FilterChip(
                           key: ValueKey('chip_$section'),
                           label: Text(section),
-                        ))
+                          selected: _selectedSections.contains(section),
+                          selectedColor: const Color.fromARGB(255, 67, 195, 144)
+                              .withOpacity(0.2),
+                          onSelected: (isSelected) {
+                            setState(() {
+                              if (isSelected) {
+                                _selectedSections.add(section);
+                              } else {
+                                _selectedSections.remove(section);
+                              }
+                            });
+                          },
+                        ),
+                    )
                     .toList(),
               ),
             ],
             const SizedBox(height: 12),
             Expanded(
-              child: tasksInActiveList.isEmpty && activeEvents.isEmpty
+              child: sectionsWithTasks.isEmpty && visibleEvents.isEmpty
                   ? Center(
                       child: Text(
                         'No items yet in $_activeList.',
@@ -891,7 +922,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                         for (final section in sectionsWithTasks)
                           _buildSectionBlock(section, tasksBySection[section]!),
                         const SizedBox(height: 16),
-                        _buildEventBlock(activeEvents),
+                        _buildEventBlock(visibleEvents),
                       ],
                     ),
             ),
@@ -967,6 +998,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
     final bool listWasCreated = existingName == null;
     final String listToActivate = existingName ?? trimmed;
+    final previousActiveList = _activeList;
 
     setState(() {
       if (listWasCreated) {
@@ -975,6 +1007,9 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         _listSections[trimmed] = [];
       }
       _activeList = listToActivate;
+      if (previousActiveList != listToActivate) {
+        _selectedSections.clear();
+      }
     });
 
     final messenger = ScaffoldMessenger.of(context);
@@ -1060,7 +1095,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                       onTap: () {
                         Navigator.of(context).pop();
                         setState(() {
+                          final bool listChanged = _activeList != listName;
                           _activeList = listName;
+                          if (listChanged) {
+                            _selectedSections.clear();
+                          }
                         });
                       },
                     ),

@@ -5,6 +5,10 @@ import '../utils/app_utils.dart';
 /// Dialog widget for converting a quick idea to an event
 class ConvertToEventDialog extends StatefulWidget {
   final String ideaContent;
+  final String ideaTypeLabel;
+  final DateTime ideaCreatedAt;
+  final String? ideaRecognizedText;
+  final String? ideaFilePath;
   final String currentListName;
   final List<String> availableSections;
   final Function(String) onSectionCreated;
@@ -15,6 +19,10 @@ class ConvertToEventDialog extends StatefulWidget {
   const ConvertToEventDialog({
     super.key,
     required this.ideaContent,
+    required this.ideaTypeLabel,
+    required this.ideaCreatedAt,
+    this.ideaRecognizedText,
+    this.ideaFilePath,
     required this.currentListName,
     required this.availableSections,
     required this.onSectionCreated,
@@ -29,6 +37,7 @@ class ConvertToEventDialog extends StatefulWidget {
 
 class _ConvertToEventDialogState extends State<ConvertToEventDialog> {
   late final TextEditingController _sectionController;
+  late List<String> _sections;
   DateTime? _selectedStartTime;
   DateTime? _selectedEndTime;
   String? _selectedSection;
@@ -39,12 +48,16 @@ class _ConvertToEventDialogState extends State<ConvertToEventDialog> {
   void initState() {
     super.initState();
     _sectionController = TextEditingController();
+    _sections = List<String>.from(widget.availableSections);
 
     // Use initial section if provided
     if (widget.initialSection != null && widget.initialSection!.isNotEmpty) {
+      if (!_sections.contains(widget.initialSection)) {
+        _sections.add(widget.initialSection!);
+      }
       _selectedSection = widget.initialSection;
-    } else if (widget.availableSections.isNotEmpty) {
-      _selectedSection = widget.availableSections.first;
+    } else if (_sections.isNotEmpty) {
+      _selectedSection = _sections.first;
     }
 
     // Use initial date if provided (set as start time)
@@ -64,7 +77,7 @@ class _ConvertToEventDialogState extends State<ConvertToEventDialog> {
   Future<void> _pickStartTime() async {
     final date = await showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
+      initialDate: _selectedStartTime ?? widget.initialDate ?? DateTime.now(),
       firstDate: DateTime.now(),
       lastDate: DateTime(2030),
     );
@@ -72,7 +85,9 @@ class _ConvertToEventDialogState extends State<ConvertToEventDialog> {
     if (date != null && mounted) {
       final time = await showTimePicker(
         context: context,
-        initialTime: TimeOfDay.now(),
+        initialTime: _selectedStartTime != null
+            ? TimeOfDay.fromDateTime(_selectedStartTime!)
+            : TimeOfDay.now(),
       );
 
       if (time != null) {
@@ -92,7 +107,10 @@ class _ConvertToEventDialogState extends State<ConvertToEventDialog> {
   Future<void> _pickEndTime() async {
     final date = await showDatePicker(
       context: context,
-      initialDate: _selectedStartTime ?? DateTime.now(),
+      initialDate: _selectedEndTime ??
+          _selectedStartTime ??
+          widget.initialDate ??
+          DateTime.now(),
       firstDate: _selectedStartTime ?? DateTime.now(),
       lastDate: DateTime(2030),
     );
@@ -100,7 +118,9 @@ class _ConvertToEventDialogState extends State<ConvertToEventDialog> {
     if (date != null && mounted) {
       final time = await showTimePicker(
         context: context,
-        initialTime: TimeOfDay.now(),
+        initialTime: _selectedEndTime != null
+            ? TimeOfDay.fromDateTime(_selectedEndTime!)
+            : TimeOfDay.now(),
       );
 
       if (time != null) {
@@ -132,6 +152,9 @@ class _ConvertToEventDialogState extends State<ConvertToEventDialog> {
 
     _sectionController.clear();
     setState(() {
+      if (!_sections.contains(newSection)) {
+        _sections.add(newSection);
+      }
       _selectedSection = newSection;
       _validationMessage = null;
     });
@@ -154,11 +177,37 @@ class _ConvertToEventDialogState extends State<ConvertToEventDialog> {
       return;
     }
 
+    if (!_selectedEndTime!.isAfter(_selectedStartTime!)) {
+      setState(() {
+        _validationMessage = 'End time must be after the start time.';
+      });
+      return;
+    }
+
     if (!widget.availableSections.contains(section)) {
       widget.onSectionCreated(section);
     }
 
     final now = DateTime.now();
+    final descriptionLines = <String>[
+      'Converted from quick idea captured on '
+          '${AppUtils.formatDateTime(widget.ideaCreatedAt)}',
+      'Input type: ${widget.ideaTypeLabel}',
+      'Original content: ${widget.ideaContent}',
+      if (widget.ideaRecognizedText != null &&
+          widget.ideaRecognizedText!.trim().isNotEmpty)
+        'Recognized text: ${widget.ideaRecognizedText!.trim()}',
+      if (widget.ideaFilePath != null &&
+          widget.ideaFilePath!.trim().isNotEmpty)
+        'Attachment: ${widget.ideaFilePath}',
+      'Section: $section',
+      'Start: ${AppUtils.formatDateTime(_selectedStartTime!)}',
+      'End: ${AppUtils.formatDateTime(_selectedEndTime!)}',
+      'Notification: ${_notificationEnabled ? 'Enabled' : 'Disabled'}',
+      'Converted on: ${AppUtils.formatDateTime(now)}',
+    ];
+    final description = descriptionLines.join('\n');
+
     final newEvent = Event(
       title: widget.ideaContent,
       startTime: _selectedStartTime!,
@@ -167,8 +216,7 @@ class _ConvertToEventDialogState extends State<ConvertToEventDialog> {
       section: section,
       status: 'Ongoing',
       notificationEnabled: _notificationEnabled,
-      description:
-          'Converted from quick idea on ${now.year}/${now.month}/${now.day}',
+      description: description,
     );
 
     widget.onEventCreated(newEvent);
@@ -192,14 +240,14 @@ class _ConvertToEventDialogState extends State<ConvertToEventDialog> {
               ),
             ),
             const SizedBox(height: 16),
-            if (widget.availableSections.isNotEmpty)
+            if (_sections.isNotEmpty)
               DropdownButtonFormField<String>(
                 initialValue: _selectedSection,
                 decoration: const InputDecoration(
                   labelText: 'Section',
                   border: OutlineInputBorder(),
                 ),
-                items: widget.availableSections
+                items: _sections
                     .map(
                       (section) => DropdownMenuItem(
                         value: section,

@@ -1,15 +1,17 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../models/waiting_item.dart';
 
 class WaitingForPage extends StatefulWidget {
   final List<WaitingItem> items;
   final Function(WaitingItem) onItemRemoved;
-  final Function(WaitingItem) onConvertToTask;
-  final Function(WaitingItem) onConvertToEvent;
+  final Future<bool> Function(WaitingItem) onConvertToTask;
+  final Future<bool> Function(WaitingItem) onConvertToEvent;
 
   const WaitingForPage({
     super.key,
@@ -154,156 +156,203 @@ class _WaitingForPageState extends State<WaitingForPage> {
         item.followUpDate!.isBefore(DateTime.now()) &&
         !item.isResolved;
 
-    return Card(
-      elevation: 2,
-      margin: const EdgeInsets.only(bottom: 12),
-      color: item.isResolved ? Colors.grey[100] : null,
-      child: ListTile(
-        onTap: () => _showEditDialog(item),
-        onLongPress: () => _confirmDelete(item),
-        leading:
-            item.type == 'image' &&
-                (item.filePath != null || item.fileBytes != null)
-            ? ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: _buildWaitingItemImage(
-                  item,
-                  width: 50,
-                  height: 50,
-                  fit: BoxFit.cover,
-                ),
-              )
-            : Icon(
-                item.isResolved ? Icons.check_circle : iconData,
-                color: item.isResolved ? Colors.green : iconColor,
-                size: 32,
-              ),
-        title: Text(
-          item.content,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w500,
-            decoration: item.isResolved ? TextDecoration.lineThrough : null,
-            color: item.isResolved ? Colors.black54 : null,
+    return Slidable(
+      key: ValueKey(item.id),
+      startActionPane: ActionPane(
+        motion: const DrawerMotion(),
+        children: [
+          SlidableAction(
+            onPressed: (_) => unawaited(_convertWaitingItemToTask(item)),
+            backgroundColor: Colors.green,
+            foregroundColor: Colors.white,
+            icon: Icons.task_alt,
+            label: 'Task',
           ),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (item.waitingFor != null && item.waitingFor!.isNotEmpty)
-              Text(
-                'Waiting for: ${item.waitingFor}',
-                style: const TextStyle(fontSize: 13, color: Colors.black87),
-              ),
-            Text(
-              'Added: ${_formatDate(item.createdAt)}',
-              style: const TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-            if (item.followUpDate != null)
-              Text(
-                'Follow up: ${_formatDate(item.followUpDate!)}',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: isOverdue ? Colors.red : Colors.blue,
-                  fontWeight: isOverdue ? FontWeight.w600 : FontWeight.normal,
+          SlidableAction(
+            onPressed: (_) => unawaited(_convertWaitingItemToEvent(item)),
+            backgroundColor: Colors.blue,
+            foregroundColor: Colors.white,
+            icon: Icons.event,
+            label: 'Event',
+          ),
+        ],
+      ),
+      endActionPane: ActionPane(
+        motion: const DrawerMotion(),
+        children: [
+          SlidableAction(
+            onPressed: (_) =>
+                _setItemResolved(item, !item.isResolved),
+            backgroundColor: item.isResolved
+                ? Colors.orange
+                : const Color.fromARGB(255, 67, 195, 144),
+            foregroundColor: Colors.white,
+            icon: item.isResolved ? Icons.undo : Icons.check_circle,
+            label: item.isResolved ? 'Unresolve' : 'Resolve',
+          ),
+          SlidableAction(
+            onPressed: (_) => _confirmDelete(item),
+            backgroundColor: Colors.red,
+            foregroundColor: Colors.white,
+            icon: Icons.delete,
+            label: 'Delete',
+          ),
+        ],
+      ),
+      child: Card(
+        elevation: 2,
+        margin: const EdgeInsets.only(bottom: 12),
+        color: item.isResolved ? Colors.grey[100] : null,
+        child: ListTile(
+          onTap: () => _showEditDialog(item),
+          onLongPress: () => _confirmDelete(item),
+          leading:
+              item.type == 'image' &&
+                  (item.filePath != null || item.fileBytes != null)
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: _buildWaitingItemImage(
+                    item,
+                    width: 50,
+                    height: 50,
+                    fit: BoxFit.cover,
+                  ),
+                )
+              : Icon(
+                  item.isResolved ? Icons.check_circle : iconData,
+                  color: item.isResolved ? Colors.green : iconColor,
+                  size: 32,
                 ),
-              ),
-            if (item.notes != null && item.notes!.isNotEmpty)
+          title: Text(
+            item.content,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+              decoration: item.isResolved ? TextDecoration.lineThrough : null,
+              color: item.isResolved ? Colors.black54 : null,
+            ),
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (item.waitingFor != null && item.waitingFor!.isNotEmpty)
+                Text(
+                  'Waiting for: ${item.waitingFor}',
+                  style: const TextStyle(fontSize: 13, color: Colors.black87),
+                ),
               Text(
-                'Notes: ${item.notes}',
-                style: const TextStyle(fontSize: 11, color: Colors.black45),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                'Added: ${_formatDate(item.createdAt)}',
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
               ),
-            if (item.type == 'image' &&
-                item.recognizedText != null &&
-                item.recognizedText!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Recognized text: ${item.recognizedText}',
-                  style: const TextStyle(fontSize: 12, color: Colors.black87),
-                  maxLines: 4,
+              if (item.followUpDate != null)
+                Text(
+                  'Follow up: ${_formatDate(item.followUpDate!)}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isOverdue ? Colors.red : Colors.blue,
+                    fontWeight:
+                        isOverdue ? FontWeight.w600 : FontWeight.normal,
+                  ),
+                ),
+              if (item.notes != null && item.notes!.isNotEmpty)
+                Text(
+                  'Notes: ${item.notes}',
+                  style: const TextStyle(fontSize: 11, color: Colors.black45),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
+              if (item.type == 'image' &&
+                  item.recognizedText != null &&
+                  item.recognizedText!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Recognized text: ${item.recognizedText}',
+                    style: const TextStyle(fontSize: 12, color: Colors.black87),
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isOverdue)
+                const Icon(Icons.warning, color: Colors.red, size: 20),
+              const SizedBox(width: 4),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                onSelected: (value) {
+                  _handleMenuAction(value, item);
+                },
+                itemBuilder: (context) => [
+                  if (!item.isResolved)
+                    const PopupMenuItem(
+                      value: 'mark_resolved',
+                      child: Row(
+                        children: [
+                          Icon(Icons.check_circle, color: Colors.green),
+                          SizedBox(width: 8),
+                          Text('Mark as Resolved'),
+                        ],
+                      ),
+                    )
+                  else
+                    const PopupMenuItem(
+                      value: 'mark_unresolved',
+                      child: Row(
+                        children: [
+                          Icon(Icons.undo, color: Colors.orange),
+                          SizedBox(width: 8),
+                          Text('Mark as Unresolved'),
+                        ],
+                      ),
+                    ),
+                  const PopupMenuItem(
+                    value: 'convert_task',
+                    child: Row(
+                      children: [
+                        Icon(Icons.task_alt, color: Colors.green),
+                        SizedBox(width: 8),
+                        Text('Convert to Task'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'convert_event',
+                    child: Row(
+                      children: [
+                        Icon(Icons.event, color: Colors.blue),
+                        SizedBox(width: 8),
+                        Text('Convert to Event'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit, color: Colors.orange),
+                        SizedBox(width: 8),
+                        Text('Edit Details'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(Icons.delete, color: Colors.red),
+                        SizedBox(width: 8),
+                        Text('Delete'),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-          ],
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (isOverdue)
-              const Icon(Icons.warning, color: Colors.red, size: 20),
-            const SizedBox(width: 4),
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert),
-              onSelected: (value) => _handleMenuAction(value, item),
-              itemBuilder: (context) => [
-                if (!item.isResolved)
-                  const PopupMenuItem(
-                    value: 'mark_resolved',
-                    child: Row(
-                      children: [
-                        Icon(Icons.check_circle, color: Colors.green),
-                        SizedBox(width: 8),
-                        Text('Mark as Resolved'),
-                      ],
-                    ),
-                  )
-                else
-                  const PopupMenuItem(
-                    value: 'mark_unresolved',
-                    child: Row(
-                      children: [
-                        Icon(Icons.undo, color: Colors.orange),
-                        SizedBox(width: 8),
-                        Text('Mark as Unresolved'),
-                      ],
-                    ),
-                  ),
-                const PopupMenuItem(
-                  value: 'convert_task',
-                  child: Row(
-                    children: [
-                      Icon(Icons.task_alt, color: Colors.green),
-                      SizedBox(width: 8),
-                      Text('Convert to Task'),
-                    ],
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: 'convert_event',
-                  child: Row(
-                    children: [
-                      Icon(Icons.event, color: Colors.blue),
-                      SizedBox(width: 8),
-                      Text('Convert to Event'),
-                    ],
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: 'edit',
-                  child: Row(
-                    children: [
-                      Icon(Icons.edit, color: Colors.orange),
-                      SizedBox(width: 8),
-                      Text('Edit Details'),
-                    ],
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: 'delete',
-                  child: Row(
-                    children: [
-                      Icon(Icons.delete, color: Colors.red),
-                      SizedBox(width: 8),
-                      Text('Delete'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -353,45 +402,66 @@ class _WaitingForPageState extends State<WaitingForPage> {
     return const SizedBox();
   }
 
-  void _handleMenuAction(String action, WaitingItem item) {
+  void _setItemResolved(WaitingItem item, bool resolved) {
+    setState(() {
+      final index = widget.items.indexWhere((i) => i.id == item.id);
+      if (index != -1) {
+        widget.items[index] = item.copyWith(isResolved: resolved);
+      }
+    });
+    final message =
+        resolved ? 'Marked as resolved' : 'Marked as unresolved';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  void _removeItem(WaitingItem item) {
+    setState(() {
+      widget.items.removeWhere((i) => i.id == item.id);
+    });
+    widget.onItemRemoved(item);
+  }
+
+  Future<void> _convertWaitingItemToTask(WaitingItem item) async {
+    final converted = await widget.onConvertToTask(item);
+    if (!mounted) {
+      return;
+    }
+    if (converted) {
+      _removeItem(item);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Converted to task')),
+      );
+    }
+  }
+
+  Future<void> _convertWaitingItemToEvent(WaitingItem item) async {
+    final converted = await widget.onConvertToEvent(item);
+    if (!mounted) {
+      return;
+    }
+    if (converted) {
+      _removeItem(item);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Converted to event')),
+      );
+    }
+  }
+
+  Future<void> _handleMenuAction(String action, WaitingItem item) async {
     switch (action) {
       case 'mark_resolved':
-        setState(() {
-          final index = widget.items.indexWhere((i) => i.id == item.id);
-          if (index != -1) {
-            widget.items[index] = item.copyWith(isResolved: true);
-          }
-        });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Marked as resolved')));
+        _setItemResolved(item, true);
         break;
       case 'mark_unresolved':
-        setState(() {
-          final index = widget.items.indexWhere((i) => i.id == item.id);
-          if (index != -1) {
-            widget.items[index] = item.copyWith(isResolved: false);
-          }
-        });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Marked as unresolved')));
+        _setItemResolved(item, false);
         break;
       case 'convert_task':
-        widget.onConvertToTask(item);
-        widget.onItemRemoved(item);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Converting to task...')));
-        Navigator.pop(context);
+        await _convertWaitingItemToTask(item);
         break;
       case 'convert_event':
-        widget.onConvertToEvent(item);
-        widget.onItemRemoved(item);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Converting to event...')));
-        Navigator.pop(context);
+        await _convertWaitingItemToEvent(item);
         break;
       case 'edit':
         _showEditDialog(item);
@@ -583,23 +653,24 @@ class _WaitingForPageState extends State<WaitingForPage> {
   }
 
   void _confirmDelete(WaitingItem item) {
+    final messenger = ScaffoldMessenger.of(context);
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Delete Item'),
         content: const Text('Are you sure you want to delete this item?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () {
-              widget.onItemRemoved(item);
-              Navigator.pop(context);
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(const SnackBar(content: Text('Item deleted')));
+              Navigator.pop(dialogContext);
+              _removeItem(item);
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Item deleted')),
+              );
             },
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             child: const Text('Delete', style: TextStyle(color: Colors.white)),

@@ -1,15 +1,17 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../models/future_item.dart';
 
 class HoldFuturePage extends StatefulWidget {
   final List<FutureItem> items;
   final Function(FutureItem) onItemRemoved;
-  final Function(FutureItem) onConvertToTask;
-  final Function(FutureItem) onConvertToEvent;
+  final Future<bool> Function(FutureItem) onConvertToTask;
+  final Future<bool> Function(FutureItem) onConvertToEvent;
 
   const HoldFuturePage({
     super.key,
@@ -92,117 +94,160 @@ class _HoldFuturePageState extends State<HoldFuturePage> {
         iconColor = Colors.amber;
     }
 
-    return Card(
-      elevation: 2,
-      margin: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        onTap: () => _showEditItemDialog(item),
-        onLongPress: () => _confirmDelete(item),
-        leading:
-            item.type == 'image' &&
-                (item.filePath != null || item.fileBytes != null)
-            ? ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: _buildItemImage(
-                  item,
-                  width: 50,
-                  height: 50,
-                  fit: BoxFit.cover,
+    return Slidable(
+      key: ValueKey(item.id),
+      startActionPane: ActionPane(
+        motion: const DrawerMotion(),
+        children: [
+          SlidableAction(
+            onPressed: (_) => unawaited(_convertFutureItemToTask(item)),
+            backgroundColor: Colors.green,
+            foregroundColor: Colors.white,
+            icon: Icons.task_alt,
+            label: 'Task',
+          ),
+          SlidableAction(
+            onPressed: (_) => unawaited(_convertFutureItemToEvent(item)),
+            backgroundColor: Colors.blue,
+            foregroundColor: Colors.white,
+            icon: Icons.event,
+            label: 'Event',
+          ),
+        ],
+      ),
+      endActionPane: ActionPane(
+        motion: const DrawerMotion(),
+        children: [
+          SlidableAction(
+            onPressed: (_) => _showSetReviewDateDialog(item),
+            backgroundColor: Colors.purple,
+            foregroundColor: Colors.white,
+            icon: Icons.calendar_today,
+            label: 'Review',
+          ),
+          SlidableAction(
+            onPressed: (_) => _confirmDelete(item),
+            backgroundColor: Colors.red,
+            foregroundColor: Colors.white,
+            icon: Icons.delete,
+            label: 'Delete',
+          ),
+        ],
+      ),
+      child: Card(
+        elevation: 2,
+        margin: const EdgeInsets.only(bottom: 12),
+        child: ListTile(
+          onTap: () => _showEditItemDialog(item),
+          onLongPress: () => _confirmDelete(item),
+          leading:
+              item.type == 'image' &&
+                  (item.filePath != null || item.fileBytes != null)
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: _buildItemImage(
+                    item,
+                    width: 50,
+                    height: 50,
+                    fit: BoxFit.cover,
+                  ),
+                )
+              : Icon(iconData, color: iconColor, size: 32),
+          title: Text(
+            item.content,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Added: ${_formatDate(item.createdAt)}',
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+              if (item.reviewDate != null)
+                Text(
+                  'Review on: ${_formatDate(item.reviewDate!)}',
+                  style: const TextStyle(fontSize: 12, color: Colors.blue),
                 ),
-              )
-            : Icon(iconData, color: iconColor, size: 32),
-        title: Text(
-          item.content,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Added: ${_formatDate(item.createdAt)}',
-              style: const TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-            if (item.reviewDate != null)
-              Text(
-                'Review on: ${_formatDate(item.reviewDate!)}',
-                style: const TextStyle(fontSize: 12, color: Colors.blue),
-              ),
-            if (item.notes != null && item.notes!.isNotEmpty)
-              Text(
-                'Notes: ${item.notes}',
-                style: const TextStyle(fontSize: 11, color: Colors.black45),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            if (item.recognizedText != null &&
-                item.recognizedText!.isNotEmpty &&
-                item.type == 'image')
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Recognized text: ${item.recognizedText}',
-                  style: const TextStyle(fontSize: 12, color: Colors.black87),
-                  maxLines: 4,
+              if (item.notes != null && item.notes!.isNotEmpty)
+                Text(
+                  'Notes: ${item.notes}',
+                  style: const TextStyle(fontSize: 11, color: Colors.black45),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
+              if (item.recognizedText != null &&
+                  item.recognizedText!.isNotEmpty &&
+                  item.type == 'image')
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Recognized text: ${item.recognizedText}',
+                    style: const TextStyle(fontSize: 12, color: Colors.black87),
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+          ),
+          trailing: PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            onSelected: (value) {
+              _handleMenuAction(value, item);
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'convert_task',
+                child: Row(
+                  children: [
+                    Icon(Icons.task_alt, color: Colors.green),
+                    SizedBox(width: 8),
+                    Text('Convert to Task'),
+                  ],
+                ),
               ),
-          ],
-        ),
-        trailing: PopupMenuButton<String>(
-          icon: const Icon(Icons.more_vert),
-          onSelected: (value) => _handleMenuAction(value, item),
-          itemBuilder: (context) => [
-            const PopupMenuItem(
-              value: 'convert_task',
-              child: Row(
-                children: [
-                  Icon(Icons.task_alt, color: Colors.green),
-                  SizedBox(width: 8),
-                  Text('Convert to Task'),
-                ],
+              const PopupMenuItem(
+                value: 'convert_event',
+                child: Row(
+                  children: [
+                    Icon(Icons.event, color: Colors.blue),
+                    SizedBox(width: 8),
+                    Text('Convert to Event'),
+                  ],
+                ),
               ),
-            ),
-            const PopupMenuItem(
-              value: 'convert_event',
-              child: Row(
-                children: [
-                  Icon(Icons.event, color: Colors.blue),
-                  SizedBox(width: 8),
-                  Text('Convert to Event'),
-                ],
+              const PopupMenuItem(
+                value: 'edit',
+                child: Row(
+                  children: [
+                    Icon(Icons.edit, color: Colors.orange),
+                    SizedBox(width: 8),
+                    Text('Edit Details'),
+                  ],
+                ),
               ),
-            ),
-            const PopupMenuItem(
-              value: 'edit',
-              child: Row(
-                children: [
-                  Icon(Icons.edit, color: Colors.orange),
-                  SizedBox(width: 8),
-                  Text('Edit Details'),
-                ],
+              const PopupMenuItem(
+                value: 'set_review_date',
+                child: Row(
+                  children: [
+                    Icon(Icons.calendar_today, color: Colors.purple),
+                    SizedBox(width: 8),
+                    Text('Set Review Date'),
+                  ],
+                ),
               ),
-            ),
-            const PopupMenuItem(
-              value: 'set_review_date',
-              child: Row(
-                children: [
-                  Icon(Icons.calendar_today, color: Colors.purple),
-                  SizedBox(width: 8),
-                  Text('Set Review Date'),
-                ],
+              const PopupMenuItem(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(Icons.delete, color: Colors.red),
+                    SizedBox(width: 8),
+                    Text('Delete'),
+                  ],
+                ),
               ),
-            ),
-            const PopupMenuItem(
-              value: 'delete',
-              child: Row(
-                children: [
-                  Icon(Icons.delete, color: Colors.red),
-                  SizedBox(width: 8),
-                  Text('Delete'),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -252,23 +297,46 @@ class _HoldFuturePageState extends State<HoldFuturePage> {
     return const SizedBox();
   }
 
-  void _handleMenuAction(String action, FutureItem item) {
+  void _removeItem(FutureItem item) {
+    setState(() {
+      widget.items.removeWhere((i) => i.id == item.id);
+    });
+    widget.onItemRemoved(item);
+  }
+
+  Future<void> _convertFutureItemToTask(FutureItem item) async {
+    final converted = await widget.onConvertToTask(item);
+    if (!mounted) {
+      return;
+    }
+    if (converted) {
+      _removeItem(item);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Task created successfully!')),
+      );
+    }
+  }
+
+  Future<void> _convertFutureItemToEvent(FutureItem item) async {
+    final converted = await widget.onConvertToEvent(item);
+    if (!mounted) {
+      return;
+    }
+    if (converted) {
+      _removeItem(item);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Event created successfully!')),
+      );
+    }
+  }
+
+  Future<void> _handleMenuAction(String action, FutureItem item) async {
     switch (action) {
       case 'convert_task':
-        widget.onConvertToTask(item);
-        widget.onItemRemoved(item);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Converting to task...')));
-        Navigator.pop(context);
+        await _convertFutureItemToTask(item);
         break;
       case 'convert_event':
-        widget.onConvertToEvent(item);
-        widget.onItemRemoved(item);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Converting to event...')));
-        Navigator.pop(context);
+        await _convertFutureItemToEvent(item);
         break;
       case 'edit':
         _showEditItemDialog(item);
@@ -520,23 +588,24 @@ class _HoldFuturePageState extends State<HoldFuturePage> {
   }
 
   void _confirmDelete(FutureItem item) {
+    final messenger = ScaffoldMessenger.of(context);
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Delete Item'),
         content: const Text('Are you sure you want to delete this item?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () {
-              widget.onItemRemoved(item);
-              Navigator.pop(context);
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(const SnackBar(content: Text('Item deleted')));
+              Navigator.pop(dialogContext);
+              _removeItem(item);
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Item deleted')),
+              );
             },
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             child: const Text('Delete', style: TextStyle(color: Colors.white)),

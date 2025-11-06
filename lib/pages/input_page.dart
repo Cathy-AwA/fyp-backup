@@ -1,6 +1,4 @@
-import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -943,11 +941,15 @@ class _InputPageState extends State<InputPage> {
     );
   }
 
-  void _convertToEvent(QuickIdea idea, int index) {
-    showDialog(
+  Future<bool> _convertToEvent(QuickIdea idea, int index) {
+    return showDialog<bool>(
       context: context,
       builder: (context) => ConvertToEventDialog(
         ideaContent: idea.content,
+        ideaTypeLabel: idea.type.toString().split('.').last,
+        ideaCreatedAt: idea.createdAt,
+        ideaRecognizedText: idea.recognizedText,
+        ideaFilePath: idea.filePath,
         currentListName: widget.currentListName,
         availableSections: List<String>.from(_availableSections),
         initialSection: idea.section,
@@ -963,25 +965,33 @@ class _InputPageState extends State<InputPage> {
             widget.onEventCreated!(event);
           }
           if (index >= 0 && index < _ideas.length) {
-            setState(() {
+            if (mounted) {
+              setState(() {
+                _ideas.removeAt(index);
+              });
+            } else {
               _ideas.removeAt(index);
-            });
+            }
           }
-          if (mounted) {
+          if (index >= 0 && mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Event created successfully!')),
             );
           }
         },
       ),
-    );
+    ).then((result) => result ?? false);
   }
 
-  void _convertToTask(QuickIdea idea, int index) {
-    showDialog(
+  Future<bool> _convertToTask(QuickIdea idea, int index) {
+    return showDialog<bool>(
       context: context,
       builder: (context) => ConvertToTaskDialog(
         ideaContent: idea.content,
+        ideaTypeLabel: idea.type.toString().split('.').last,
+        ideaCreatedAt: idea.createdAt,
+        ideaRecognizedText: idea.recognizedText,
+        ideaFilePath: idea.filePath,
         currentListName: widget.currentListName,
         availableSections: List<String>.from(_availableSections),
         initialPriority: idea.priority,
@@ -996,18 +1006,22 @@ class _InputPageState extends State<InputPage> {
         onTaskCreated: (task) {
           widget.onTaskCreated(task);
           if (index >= 0 && index < _ideas.length) {
-            setState(() {
+            if (mounted) {
+              setState(() {
+                _ideas.removeAt(index);
+              });
+            } else {
               _ideas.removeAt(index);
-            });
+            }
           }
-          if (mounted) {
+          if (index >= 0 && mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Task created successfully!')),
             );
           }
         },
       ),
-    );
+    ).then((result) => result ?? false);
   }
 
   void _navigateToHoldForFuture() {
@@ -1021,7 +1035,7 @@ class _InputPageState extends State<InputPage> {
               _futureItems.remove(item);
             });
           },
-          onConvertToTask: (item) {
+          onConvertToTask: (item) async {
             final idea = QuickIdea(
               content: item.content,
               createdAt: item.createdAt,
@@ -1032,10 +1046,21 @@ class _InputPageState extends State<InputPage> {
               filePath: item.filePath,
               fileBytes: item.fileBytes,
               recognizedText: item.recognizedText,
+              deadline: item.reviewDate,
             );
-            _convertToTask(idea, -1);
+            final messenger = ScaffoldMessenger.of(context);
+            final created = await _convertToTask(idea, -1);
+            if (!mounted) {
+              return created;
+            }
+            if (created) {
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Task created successfully!')),
+              );
+            }
+            return created;
           },
-          onConvertToEvent: (item) {
+          onConvertToEvent: (item) async {
             final idea = QuickIdea(
               content: item.content,
               createdAt: item.createdAt,
@@ -1046,8 +1071,19 @@ class _InputPageState extends State<InputPage> {
               filePath: item.filePath,
               fileBytes: item.fileBytes,
               recognizedText: item.recognizedText,
+              deadline: item.reviewDate,
             );
-            _convertToEvent(idea, -1);
+            final messenger = ScaffoldMessenger.of(context);
+            final created = await _convertToEvent(idea, -1);
+            if (!mounted) {
+              return created;
+            }
+            if (created) {
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Event created successfully!')),
+              );
+            }
+            return created;
           },
         ),
       ),
@@ -1065,7 +1101,7 @@ class _InputPageState extends State<InputPage> {
               _waitingItems.remove(item);
             });
           },
-          onConvertToTask: (item) {
+          onConvertToTask: (item) async {
             final idea = QuickIdea(
               content: item.content,
               createdAt: item.createdAt,
@@ -1076,10 +1112,21 @@ class _InputPageState extends State<InputPage> {
               filePath: item.filePath,
               fileBytes: item.fileBytes,
               recognizedText: item.recognizedText,
+              deadline: item.followUpDate,
             );
-            _convertToTask(idea, -1);
+            final messenger = ScaffoldMessenger.of(context);
+            final created = await _convertToTask(idea, -1);
+            if (!mounted) {
+              return created;
+            }
+            if (created) {
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Task created successfully!')),
+              );
+            }
+            return created;
           },
-          onConvertToEvent: (item) {
+          onConvertToEvent: (item) async {
             final idea = QuickIdea(
               content: item.content,
               createdAt: item.createdAt,
@@ -1090,8 +1137,19 @@ class _InputPageState extends State<InputPage> {
               filePath: item.filePath,
               fileBytes: item.fileBytes,
               recognizedText: item.recognizedText,
+              deadline: item.followUpDate,
             );
-            _convertToEvent(idea, -1);
+            final messenger = ScaffoldMessenger.of(context);
+            final created = await _convertToEvent(idea, -1);
+            if (!mounted) {
+              return created;
+            }
+            if (created) {
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Event created successfully!')),
+              );
+            }
+            return created;
           },
         ),
       ),
@@ -1801,14 +1859,18 @@ class _InputPageState extends State<InputPage> {
                         motion: const DrawerMotion(),
                         children: [
                           SlidableAction(
-                            onPressed: (_) => _convertToTask(idea, index),
+                            onPressed: (_) {
+                              _convertToTask(idea, index);
+                            },
                             backgroundColor: Colors.green,
                             foregroundColor: Colors.white,
                             icon: Icons.task_alt,
                             label: 'Task',
                           ),
                           SlidableAction(
-                            onPressed: (_) => _convertToEvent(idea, index),
+                            onPressed: (_) {
+                              _convertToEvent(idea, index);
+                            },
                             backgroundColor: Colors.blue,
                             foregroundColor: Colors.white,
                             icon: Icons.event,

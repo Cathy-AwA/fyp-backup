@@ -5,6 +5,10 @@ import '../utils/app_utils.dart';
 /// Dialog widget for converting a quick idea to a task
 class ConvertToTaskDialog extends StatefulWidget {
   final String ideaContent;
+  final String ideaTypeLabel;
+  final DateTime ideaCreatedAt;
+  final String? ideaRecognizedText;
+  final String? ideaFilePath;
   final String currentListName;
   final List<String> availableSections;
   final Function(String) onSectionCreated;
@@ -16,6 +20,10 @@ class ConvertToTaskDialog extends StatefulWidget {
   const ConvertToTaskDialog({
     super.key,
     required this.ideaContent,
+    required this.ideaTypeLabel,
+    required this.ideaCreatedAt,
+    this.ideaRecognizedText,
+    this.ideaFilePath,
     required this.currentListName,
     required this.availableSections,
     required this.onSectionCreated,
@@ -31,6 +39,7 @@ class ConvertToTaskDialog extends StatefulWidget {
 
 class _ConvertToTaskDialogState extends State<ConvertToTaskDialog> {
   late final TextEditingController _sectionController;
+  late List<String> _sections;
   String _selectedPriority = 'P3';
   DateTime? _selectedDeadline;
   String? _selectedSection;
@@ -40,15 +49,19 @@ class _ConvertToTaskDialogState extends State<ConvertToTaskDialog> {
   void initState() {
     super.initState();
     _sectionController = TextEditingController();
+    _sections = List<String>.from(widget.availableSections);
 
     // Use initial values if provided, otherwise use defaults
     _selectedPriority = widget.initialPriority ?? 'P3';
     _selectedDeadline = widget.initialDeadline;
 
     if (widget.initialSection != null && widget.initialSection!.isNotEmpty) {
+      if (!_sections.contains(widget.initialSection)) {
+        _sections.add(widget.initialSection!);
+      }
       _selectedSection = widget.initialSection;
-    } else if (widget.availableSections.isNotEmpty) {
-      _selectedSection = widget.availableSections.first;
+    } else if (_sections.isNotEmpty) {
+      _selectedSection = _sections.first;
     }
   }
 
@@ -61,7 +74,7 @@ class _ConvertToTaskDialogState extends State<ConvertToTaskDialog> {
   Future<void> _pickDeadline() async {
     final date = await showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
+      initialDate: _selectedDeadline ?? DateTime.now(),
       firstDate: DateTime.now(),
       lastDate: DateTime(2030),
     );
@@ -69,7 +82,9 @@ class _ConvertToTaskDialogState extends State<ConvertToTaskDialog> {
     if (date != null && mounted) {
       final time = await showTimePicker(
         context: context,
-        initialTime: TimeOfDay.now(),
+        initialTime: _selectedDeadline != null
+            ? TimeOfDay.fromDateTime(_selectedDeadline!)
+            : TimeOfDay.now(),
       );
 
       if (time != null) {
@@ -101,6 +116,9 @@ class _ConvertToTaskDialogState extends State<ConvertToTaskDialog> {
 
     _sectionController.clear();
     setState(() {
+      if (!_sections.contains(newSection)) {
+        _sections.add(newSection);
+      }
       _selectedSection = newSection;
       _validationMessage = null;
     });
@@ -121,15 +139,12 @@ class _ConvertToTaskDialogState extends State<ConvertToTaskDialog> {
       widget.onSectionCreated(section);
     }
 
-    final now = DateTime.now();
     final newTask = Task(
       title: widget.ideaContent,
       deadline: _selectedDeadline,
       priority: _selectedPriority,
       listName: widget.currentListName,
       section: section,
-      description:
-          'Converted from quick idea on ${now.year}/${now.month}/${now.day}',
     );
 
     widget.onTaskCreated(newTask);
@@ -153,14 +168,14 @@ class _ConvertToTaskDialogState extends State<ConvertToTaskDialog> {
               ),
             ),
             const SizedBox(height: 16),
-            if (widget.availableSections.isNotEmpty)
+            if (_sections.isNotEmpty)
               DropdownButtonFormField<String>(
                 initialValue: _selectedSection,
                 decoration: const InputDecoration(
                   labelText: 'Section',
                   border: OutlineInputBorder(),
                 ),
-                items: widget.availableSections
+                items: _sections
                     .map(
                       (section) => DropdownMenuItem(
                         value: section,
