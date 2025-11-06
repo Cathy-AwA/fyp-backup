@@ -223,9 +223,22 @@ class _MoveToDialogState extends State<MoveToDialog> {
         ElevatedButton(
           onPressed: _canConfirm
               ? () {
-                  Navigator.pop(context, {
+                  if (widget.isSection) {
+                    Navigator.pop<Map<String, String?>>(context, {
+                      'list': _selectedList,
+                      'section': _selectedSection,
+                    });
+                    return;
+                  }
+
+                  final selectedSection = _selectedSection;
+                  if (selectedSection == null) {
+                    return;
+                  }
+
+                  Navigator.pop<Map<String, String>>(context, {
                     'list': _selectedList,
-                    'section': _selectedSection,
+                    'section': selectedSection,
                   });
                 }
               : null,

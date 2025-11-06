@@ -421,6 +421,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   Future<void> _showMoveTaskDialog(Task task) async {
     final result = await showDialog<Map<String, String>>(
       context: context,
+      barrierDismissible: true,
       builder: (context) => MoveToDialog(
         listSections: _listSections,
         currentList: task.listName,
@@ -496,6 +497,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   Future<void> _showMoveSectionDialog(String section) async {
     final result = await showDialog<Map<String, String?>>(
       context: context,
+      barrierDismissible: true,
       builder: (context) => MoveToDialog(
         listSections: _listSections,
         currentList: _activeList,
