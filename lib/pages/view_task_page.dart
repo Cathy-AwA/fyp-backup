@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/task.dart';
 import '../models/event.dart';
+import '../data/task_dao.dart';
+import '../data/event_dao.dart';
 import '../widgets/add_list_dialog.dart';
 import '../widgets/add_section_dialog.dart';
 import '../widgets/add_task_dialog.dart';
@@ -43,102 +45,14 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
   final Set<String> _selectedSections = <String>{};
 
-  final List<Task> _tasks = [
-    Task(
-      title: 'Refine sprint backlog for demo week',
-      deadline: DateTime(2025, 10, 20, 10, 0),
-      priority: 'P1',
-      listName: 'Study',
-      section: 'FYP',
-    ),
-    Task(
-      title: 'Finalize FYP progress report',
-      deadline: DateTime(2025, 10, 21, 17, 0),
-      priority: 'P1',
-      listName: 'Study',
-      section: 'FYP',
-    ),
-    Task(
-      title: 'Prepare sprint demo slides',
-      deadline: DateTime(2025, 10, 22, 9, 0),
-      priority: 'P2',
-      listName: 'Study',
-      section: 'FYP',
-    ),
-    Task(
-      title: 'Draft interview summary',
-      deadline: DateTime(2025, 10, 22, 18, 0),
-      priority: 'P2',
-      listName: 'Study',
-      section: 'FYP',
-      subtasks: [
-        Task(
-          title: 'Transcribe mentor feedback audio',
-          listName: 'Study',
-          section: 'FYP',
-        ),
-        Task(
-          title: 'Highlight action items for sprint demo',
-          listName: 'Study',
-          section: 'FYP',
-        ),
-      ],
-    ),
-    Task(
-      title: 'Design user testing questionnaire',
-      deadline: DateTime(2025, 10, 23, 14, 30),
-      priority: 'P2',
-      listName: 'Study',
-      section: 'Research',
-    ),
-    Task(
-      title: 'Submit personal budget review',
-      deadline: DateTime(2025, 10, 24, 20, 0),
-      priority: 'P3',
-      listName: 'Personal',
-      section: 'Home',
-    ),
-    Task(
-      title: 'Plan weekend hike',
-      deadline: DateTime(2025, 10, 27, 8, 30),
-      priority: 'P4',
-      listName: 'Hobby',
-      section: 'Outdoors',
-    ),
-  ];
+  final List<Task> _tasks = [];
 
-  final List<Event> _events = [
-    Event(
-      title: 'FYP rehearsal meeting',
-      status: 'Ongoing',
-      startTime: DateTime(2025, 10, 21, 19, 0),
-      endTime: DateTime(2025, 10, 21, 20, 0),
-      listName: 'Study',
-      section: 'FYP',
-      notificationEnabled: true,
-    ),
-    Event(
-      title: 'Yoga workshop with Mei',
-      status: 'Ongoing',
-      startTime: DateTime(2025, 10, 25, 9, 0),
-      endTime: DateTime(2025, 10, 25, 11, 0),
-      listName: 'Personal',
-      section: 'Wellness',
-      notificationEnabled: false,
-    ),
-    Event(
-      title: 'Student makerspace showcase',
-      status: 'Ongoing',
-      startTime: DateTime(2025, 10, 27, 13, 0),
-      endTime: DateTime(2025, 10, 27, 15, 0),
-      listName: 'Study',
-      section: 'Research',
-      notificationEnabled: true,
-    ),
-  ];
+  final List<Event> _events = [];
 
   final List<Task> _completedTasks = [];
   final List<Event> _completedEvents = [];
+  bool _isLoadingData = true;
+  String? _loadError;
 
   static const List<String> _sortOptions = ['Priority', 'Deadline'];
   String _sortBy = 'Priority';
@@ -147,6 +61,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   void initState() {
     super.initState();
     _loadUserEmail();
+    _initializeData();
   }
 
   Future<void> _loadUserEmail() async {
@@ -154,6 +69,187 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     setState(() {
       _userEmail = email ?? '';
     });
+  }
+
+  Future<void> _initializeData() async {
+    setState(() {
+      _isLoadingData = true;
+      _loadError = null;
+    });
+    try {
+      final tasks = await TaskDao.getAll();
+      final events = await EventDao.getAll();
+      if (!mounted) return;
+      setState(() {
+        _tasks
+          ..clear()
+          ..addAll(tasks);
+        _completedTasks
+          ..clear()
+          ..addAll(tasks.where((task) => task.isCompleted));
+        _events
+          ..clear()
+          ..addAll(events);
+        _completedEvents
+          ..clear()
+          ..addAll(events.where((event) => event.status == 'Completed'));
+        for (final task in tasks) {
+          _ensureListExists(task.listName);
+          _ensureSectionExists(task.section, listName: task.listName);
+        }
+        for (final event in events) {
+          _ensureListExists(event.listName);
+          _ensureSectionExists(event.section, listName: event.listName);
+        }
+        _isLoadingData = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = 'Failed to load saved data';
+        _isLoadingData = false;
+      });
+    }
+  }
+
+  void _cacheTask(Task task) {
+    final hasId = task.id != null;
+    final index = hasId
+        ? _tasks.indexWhere((element) => element.id == task.id)
+        : _tasks.indexOf(task);
+    if (index >= 0) {
+      _tasks[index] = task;
+    } else {
+      _tasks.add(task);
+    }
+
+    final completedIndex = hasId
+        ? _completedTasks.indexWhere((element) => element.id == task.id)
+        : _completedTasks.indexOf(task);
+    if (task.isCompleted) {
+      if (completedIndex >= 0) {
+        _completedTasks[completedIndex] = task;
+      } else {
+        _completedTasks.add(task);
+      }
+    } else if (completedIndex >= 0) {
+      _completedTasks.removeAt(completedIndex);
+    }
+  }
+
+  void _removeTask(Task task) {
+    if (task.id != null) {
+      _tasks.removeWhere((element) => element.id == task.id);
+      _completedTasks.removeWhere((element) => element.id == task.id);
+    } else {
+      _tasks.remove(task);
+      _completedTasks.remove(task);
+    }
+  }
+
+  void _cacheEvent(Event event) {
+    final hasId = event.id != null;
+    final index = hasId
+        ? _events.indexWhere((element) => element.id == event.id)
+        : _events.indexOf(event);
+    if (index >= 0) {
+      _events[index] = event;
+    } else {
+      _events.add(event);
+    }
+
+    final completedIndex = hasId
+        ? _completedEvents.indexWhere((element) => element.id == event.id)
+        : _completedEvents.indexOf(event);
+    if (event.status == 'Completed') {
+      if (completedIndex >= 0) {
+        _completedEvents[completedIndex] = event;
+      } else {
+        _completedEvents.add(event);
+      }
+    } else if (completedIndex >= 0) {
+      _completedEvents.removeAt(completedIndex);
+    }
+  }
+
+  void _removeEvent(Event event) {
+    if (event.id != null) {
+      _events.removeWhere((element) => element.id == event.id);
+      _completedEvents.removeWhere((element) => element.id == event.id);
+    } else {
+      _events.remove(event);
+      _completedEvents.remove(event);
+    }
+  }
+
+  Future<void> _addTask(Task task) async {
+    final insertedId = await TaskDao.insert(task);
+    if (!mounted) return;
+    final storedTask = task.copyWith(id: insertedId);
+    setState(() {
+      _ensureListExists(storedTask.listName);
+      _ensureSectionExists(storedTask.section, listName: storedTask.listName);
+      _cacheTask(storedTask);
+    });
+  }
+
+  Future<void> _saveTask(Task task) async {
+    if (task.id == null) {
+      await _addTask(task);
+      return;
+    }
+    await TaskDao.update(task);
+    if (!mounted) return;
+    setState(() {
+      _ensureListExists(task.listName);
+      _ensureSectionExists(task.section, listName: task.listName);
+      _cacheTask(task);
+    });
+  }
+
+  Future<void> _deleteTaskEntry(Task task) async {
+    if (!mounted) return;
+    setState(() {
+      _removeTask(task);
+    });
+    if (task.id != null) {
+      await TaskDao.delete(task.id!);
+    }
+  }
+
+  Future<void> _addEvent(Event event) async {
+    final insertedId = await EventDao.insert(event);
+    if (!mounted) return;
+    final storedEvent = event.copyWith(id: insertedId);
+    setState(() {
+      _ensureListExists(storedEvent.listName);
+      _ensureSectionExists(storedEvent.section, listName: storedEvent.listName);
+      _cacheEvent(storedEvent);
+    });
+  }
+
+  Future<void> _saveEvent(Event event) async {
+    if (event.id == null) {
+      await _addEvent(event);
+      return;
+    }
+    await EventDao.update(event);
+    if (!mounted) return;
+    setState(() {
+      _ensureListExists(event.listName);
+      _ensureSectionExists(event.section, listName: event.listName);
+      _cacheEvent(event);
+    });
+  }
+
+  Future<void> _deleteEventEntry(Event event) async {
+    if (!mounted) return;
+    setState(() {
+      _removeEvent(event);
+    });
+    if (event.id != null) {
+      await EventDao.delete(event.id!);
+    }
   }
 
   Future<void> _logout() async {
@@ -225,17 +321,12 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       }
 
       // User confirmed (either Skip or Confirm button)
+      final now = DateTime.now();
       setState(() {
         task.isCompleted = true;
-        task.completedAt = DateTime.now();
-
-        // Set the manually recorded time if user selected one
-        // If user skipped (result.minutes is null), timeTaken getter will calculate automatically
+        task.completedAt = now;
         task.manualTimeMinutes = result.minutes;
-
-        if (!_completedTasks.contains(task)) {
-          _completedTasks.add(task);
-        }
+        _cacheTask(task);
       });
     } else {
       // Task is being uncompleted
@@ -243,49 +334,41 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         task.isCompleted = false;
         task.completedAt = null;
         task.manualTimeMinutes = null;
-        _completedTasks.remove(task);
+        _cacheTask(task);
       });
+    }
+    if (task.id != null) {
+      await TaskDao.update(task);
     }
   }
 
   void _onTaskReAdded(Task task) {
-    setState(() {
-      task.isCompleted = false;
-      task.completedAt = null;
-      task.manualTimeMinutes = null;
-      if (!_tasks.contains(task)) {
-        _tasks.add(task);
-      }
-      _completedTasks.remove(task);
-    });
+    task.isCompleted = false;
+    task.completedAt = null;
+    task.manualTimeMinutes = null;
+    _saveTask(task);
   }
 
   void _onEventReAdded(Event event) {
-    setState(() {
-      event.status = 'Ongoing';
-      if (!_events.contains(event)) {
-        _events.add(event);
-      }
-      _completedEvents.remove(event);
-    });
+    event.status = 'Ongoing';
+    _saveEvent(event);
   }
 
   void _onTaskModified(Task originalTask, Task modifiedTask) {
-    setState(() {
-      _completedTasks.remove(originalTask);
-      if (!_tasks.contains(modifiedTask)) {
-        _tasks.add(modifiedTask);
-      }
-    });
+    final updatedTask = modifiedTask.copyWith(
+      id: originalTask.id,
+      createdAt: originalTask.createdAt,
+      listName: originalTask.listName,
+    );
+    _saveTask(updatedTask);
   }
 
   void _onEventModified(Event originalEvent, Event modifiedEvent) {
-    setState(() {
-      _completedEvents.remove(originalEvent);
-      if (!_events.contains(modifiedEvent)) {
-        _events.add(modifiedEvent);
-      }
-    });
+    final updatedEvent = modifiedEvent.copyWith(
+      id: originalEvent.id,
+      listName: originalEvent.listName,
+    );
+    _saveEvent(updatedEvent);
   }
 
   void _navigateToRecordPage() {
@@ -316,14 +399,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           sections: List<String>.from(_sections),
           onSectionCreated: (section) {
             setState(() {
-              _ensureSectionExists(section);
+              _ensureSectionExists(section, listName: _activeList);
             });
           },
           onEventAdded: (event) {
-            setState(() {
-              _ensureSectionExists(event.section);
-              _events.add(event);
-            });
+            _addEvent(event);
           },
         ),
       ),
@@ -345,14 +425,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           sections: List<String>.from(_sections),
           onSectionCreated: (section) {
             setState(() {
-              _ensureSectionExists(section);
+              _ensureSectionExists(section, listName: _activeList);
             });
           },
           onTaskCreated: (task) {
-            setState(() {
-              _ensureSectionExists(task.section);
-              _tasks.add(task);
-            });
+            _addTask(task);
           },
         ),
       ),
@@ -374,17 +451,19 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         availableSections: List<String>.from(_sections),
         onSectionCreated: (section) {
           setState(() {
-            _ensureSectionExists(section);
+            _ensureSectionExists(section, listName: _activeList);
           });
         },
         onTaskUpdated: (updatedTask) {
-          setState(() {
-            final index = _tasks.indexOf(task);
-            if (index != -1) {
-              _tasks[index] = updatedTask;
-            }
-            _ensureSectionExists(updatedTask.section);
-          });
+          final persistedTask = updatedTask.copyWith(
+            id: task.id,
+            createdAt: task.createdAt,
+            listName: task.listName,
+            isCompleted: task.isCompleted,
+            completedAt: task.completedAt,
+            manualTimeMinutes: task.manualTimeMinutes,
+          );
+          _saveTask(persistedTask);
         },
       ),
     );
@@ -402,13 +481,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              setState(() {
-                _tasks.remove(task);
-                _completedTasks.remove(task);
-              });
+            onPressed: () async {
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
+              await _deleteTaskEntry(task);
+              if (!mounted) return;
+              ScaffoldMessenger.of(this.context).showSnackBar(
                 const SnackBar(content: Text('Task deleted')),
               );
             },
@@ -437,56 +514,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       final newList = result['list']!;
       final newSection = result['section']!;
 
-      setState(() {
-        final index = _tasks.indexOf(task);
-        if (index != -1) {
-          // Create a new task with updated list and section
-          _tasks[index] = Task(
-            title: task.title,
-            deadline: task.deadline,
-            priority: task.priority,
-            listName: newList,
-            section: newSection,
-            isCompleted: task.isCompleted,
-            notificationTime: task.notificationTime,
-            subtasks: task.subtasks,
-            description: task.description,
-            createdAt: task.createdAt,
-            completedAt: task.completedAt,
-            manualTimeMinutes: task.manualTimeMinutes,
-          );
-
-          // Update subtasks if they exist
-          if (task.subtasks != null && task.subtasks!.isNotEmpty) {
-            _tasks[index] = Task(
-              title: task.title,
-              deadline: task.deadline,
-              priority: task.priority,
-              listName: newList,
-              section: newSection,
-              isCompleted: task.isCompleted,
-              notificationTime: task.notificationTime,
-              subtasks: task.subtasks!.map((subtask) => Task(
-                title: subtask.title,
-                deadline: subtask.deadline,
-                priority: subtask.priority,
-                listName: newList,
-                section: newSection,
-                isCompleted: subtask.isCompleted,
-                notificationTime: subtask.notificationTime,
-                description: subtask.description,
-                createdAt: subtask.createdAt,
-                completedAt: subtask.completedAt,
-                manualTimeMinutes: subtask.manualTimeMinutes,
-              )).toList(),
-              description: task.description,
-              createdAt: task.createdAt,
-              completedAt: task.completedAt,
-              manualTimeMinutes: task.manualTimeMinutes,
-            );
-          }
-        }
-      });
+      final updatedTask = task.copyWith(
+        listName: newList,
+        section: newSection,
+      );
+      _saveTask(updatedTask);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -522,65 +554,29 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           .where((event) => event.listName == _activeList && event.section == section)
           .toList();
 
+      for (final task in tasksToMove) {
+        final updatedTask = task.copyWith(
+          listName: newList,
+          section: section,
+        );
+        await _saveTask(updatedTask);
+      }
+
+      for (final event in eventsToMove) {
+        final updatedEvent = event.copyWith(
+          listName: newList,
+          section: section,
+        );
+        await _saveEvent(updatedEvent);
+      }
+
+      if (!mounted) return;
       setState(() {
-        // Move all tasks
-        for (final task in tasksToMove) {
-          final index = _tasks.indexOf(task);
-          if (index != -1) {
-            _tasks[index] = Task(
-              title: task.title,
-              deadline: task.deadline,
-              priority: task.priority,
-              listName: newList,
-              section: section, // Keep same section name
-              isCompleted: task.isCompleted,
-              notificationTime: task.notificationTime,
-              subtasks: task.subtasks?.map((subtask) => Task(
-                title: subtask.title,
-                deadline: subtask.deadline,
-                priority: subtask.priority,
-                listName: newList,
-                section: section,
-                isCompleted: subtask.isCompleted,
-                notificationTime: subtask.notificationTime,
-                description: subtask.description,
-                createdAt: subtask.createdAt,
-                completedAt: subtask.completedAt,
-                manualTimeMinutes: subtask.manualTimeMinutes,
-              )).toList(),
-              description: task.description,
-              createdAt: task.createdAt,
-              completedAt: task.completedAt,
-              manualTimeMinutes: task.manualTimeMinutes,
-            );
-          }
-        }
-
-        // Move all events
-        for (final event in eventsToMove) {
-          final index = _events.indexOf(event);
-          if (index != -1) {
-            _events[index] = Event(
-              title: event.title,
-              status: event.status,
-              startTime: event.startTime,
-              endTime: event.endTime,
-              listName: newList,
-              section: section, // Keep same section name
-              notificationEnabled: event.notificationEnabled,
-              description: event.description,
-            );
-          }
-        }
-
-        // Remove section from current list
         final currentSections = _listSections[_activeList] ?? [];
-        _listSections[_activeList] = currentSections
-            .where((s) => s != section)
-            .toList();
+        _listSections[_activeList] =
+            currentSections.where((s) => s != section).toList();
         _selectedSections.remove(section);
 
-        // Add section to new list if it doesn't exist
         final newListSections = _listSections[newList] ?? [];
         if (!newListSections.contains(section)) {
           _listSections[newList] = [...newListSections, section];
@@ -755,6 +751,49 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             (selectedSections.isEmpty ||
                 selectedSections.contains(event.section)))
         .toList();
+
+    if (_isLoadingData) {
+      return Scaffold(
+        key: _scaffoldKey,
+        appBar: AppBar(
+          backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+          title: const Text('Loading tasks', style: TextStyle(color: Colors.white)),
+          centerTitle: true,
+        ),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_loadError != null) {
+      return Scaffold(
+        key: _scaffoldKey,
+        appBar: AppBar(
+          backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+          title: const Text('GTD Task Scheduler', style: TextStyle(color: Colors.white)),
+          centerTitle: true,
+        ),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _loadError!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 16),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _initializeData,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+                ),
+                child: const Text('Retry', style: TextStyle(color: Colors.white)),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       key: _scaffoldKey,
@@ -938,21 +977,22 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     );
   }
 
-  String? _ensureSectionExists(String section) {
+  String? _ensureSectionExists(String section, {String? listName}) {
     final trimmed = section.trim();
     if (trimmed.isEmpty) {
       return null;
     }
 
-    final currentListSections = _listSections[_activeList] ?? [];
+    final targetList = listName ?? _activeList;
+    final currentListSections = _listSections[targetList] ?? [];
     for (final existing in currentListSections) {
       if (existing.toLowerCase() == trimmed.toLowerCase()) {
         return existing;
       }
     }
 
-    // Add section to current list's sections
-    _listSections[_activeList] = [...currentListSections, trimmed];
+    // Add section to the target list's sections
+    _listSections[targetList] = [...currentListSections, trimmed];
     return trimmed;
   }
 
@@ -1339,17 +1379,15 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         availableSections: List<String>.from(_sections),
         onSectionCreated: (section) {
           setState(() {
-            _ensureSectionExists(section);
+            _ensureSectionExists(section, listName: _activeList);
           });
         },
         onEventUpdated: (updatedEvent) {
-          setState(() {
-            final index = _events.indexOf(event);
-            if (index != -1) {
-              _events[index] = updatedEvent;
-            }
-            _ensureSectionExists(updatedEvent.section);
-          });
+          final persistedEvent = updatedEvent.copyWith(
+            id: event.id,
+            listName: event.listName,
+          );
+          _saveEvent(persistedEvent);
         },
       ),
     );
@@ -1367,13 +1405,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              setState(() {
-                _events.remove(event);
-                _completedEvents.remove(event);
-              });
+            onPressed: () async {
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
+              await _deleteEventEntry(event);
+              if (!mounted) return;
+              ScaffoldMessenger.of(this.context).showSnackBar(
                 const SnackBar(content: Text('Event deleted')),
               );
             },
@@ -1467,25 +1503,13 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     showDialog(
       context: context,
       builder: (context) => AddTaskDialog(
-        onTaskAdded: (task) {
-          setState(() {
-            _ensureListExists(task.listName);
-            _ensureSectionExists(task.section);
-            _tasks.add(task);
-          });
-        },
-        onEventAdded: (event) {
-          setState(() {
-            _ensureListExists(event.listName);
-            _ensureSectionExists(event.section);
-            _events.add(event);
-          });
-        },
+        onTaskAdded: _addTask,
+        onEventAdded: _addEvent,
         currentListName: _activeList,
         availableSections: List<String>.from(_sections),
         onSectionCreated: (section) {
           setState(() {
-            _ensureSectionExists(section);
+            _ensureSectionExists(section, listName: _activeList);
           });
         },
       ),

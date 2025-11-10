@@ -16,7 +16,11 @@
       "Bash(git add:*)",
       "Bash(git commit:*)",
       "Read(//c/Users/user/Desktop/Testing/testing/lib/**)",
-      "Read(//c/Users/user/Desktop/Testing/testing/**)"
+      "Read(//c/Users/user/Desktop/Testing/testing/**)",
+      "Bash(flutter build:*)",
+      "Bash(Select-String \"error|Error|ERROR\" -Context 2)",
+      "Bash(powershell -Command \"Start-Sleep -Seconds 20\")",
+      "Bash(powershell -Command \"Start-Sleep -Seconds 25\")"
     ],
     "deny": [],
     "ask": []

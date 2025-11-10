@@ -45,4 +45,34 @@ class FutureItem {
       reviewDate: reviewDate ?? this.reviewDate,
     );
   }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'content': content,
+      'created_at': createdAt.toIso8601String(),
+      'file_path': filePath,
+      'file_bytes': fileBytes,
+      'recognized_text': recognizedText,
+      'type': type,
+      'notes': notes,
+      'review_date': reviewDate?.toIso8601String(),
+    };
+  }
+
+  static FutureItem fromMap(Map<String, dynamic> map) {
+    return FutureItem(
+      id: map['id'] as String,
+      content: map['content'] as String,
+      createdAt: DateTime.parse(map['created_at'] as String),
+      filePath: map['file_path'] as String?,
+      fileBytes: map['file_bytes'] as Uint8List?,
+      recognizedText: map['recognized_text'] as String?,
+      type: map['type'] as String,
+      notes: map['notes'] as String?,
+      reviewDate: map['review_date'] != null
+          ? DateTime.parse(map['review_date'] as String)
+          : null,
+    );
+  }
 }

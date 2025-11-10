@@ -2,8 +2,18 @@ import 'package:flutter/material.dart';
 import 'pages/login_page.dart';
 import 'services/auth_service.dart';
 import 'pages/view_task_page.dart';
+import 'data/database_service.dart';
+import 'data/database_helper.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialize database on app startup
+  await DatabaseService.instance();
+
+  // Print database location for debugging
+  await DatabaseHelper.printDatabaseLocation();
+
   runApp(const MyApp());
 }
 
