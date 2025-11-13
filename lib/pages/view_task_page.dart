@@ -60,25 +60,38 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   @override
   void initState() {
     super.initState();
-    _loadUserEmail();
-    _initializeData();
+    // Defer heavy operations to allow UI to render first
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadUserEmail();
+      _initializeData();
+    });
   }
 
   Future<void> _loadUserEmail() async {
     final email = await _authService.getCurrentUserEmail();
-    setState(() {
-      _userEmail = email ?? '';
-    });
+    if (mounted) {
+      setState(() {
+        _userEmail = email ?? '';
+      });
+    }
   }
 
   Future<void> _initializeData() async {
+    if (!mounted) return;
     setState(() {
       _isLoadingData = true;
       _loadError = null;
     });
     try {
-      final tasks = await TaskDao.getAll();
-      final events = await EventDao.getAll();
+      // Load data in background
+      final results = await Future.wait([
+        TaskDao.getAll(),
+        EventDao.getAll(),
+      ]);
+
+      final tasks = results[0] as List<Task>;
+      final events = results[1] as List<Event>;
+
       if (!mounted) return;
       setState(() {
         _tasks
@@ -289,17 +302,20 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         .toList();
     if (_sortBy == 'Priority') {
       const priorityOrder = {'P1': 1, 'P2': 2, 'P3': 3, 'P4': 4};
-      tasks.sort(
-        (a, b) => (priorityOrder[a.priority] ?? 5).compareTo(
-          priorityOrder[b.priority] ?? 5,
-        ),
-      );
-    } else {
-      tasks.sort(
-        (a, b) => (a.deadline ?? DateTime(2100)).compareTo(
-          b.deadline ?? DateTime(2100),
-        ),
-      );
+      tasks.sort((a, b) {
+        final aPriority = priorityOrder[a.priority] ?? 999;
+        final bPriority = priorityOrder[b.priority] ?? 999;
+        return aPriority.compareTo(bPriority);
+      });
+    } else if (_sortBy == 'Deadline') {
+      tasks.sort((a, b) {
+        // Tasks with deadlines come first, sorted by date
+        // Tasks without deadlines come last
+        if (a.deadline == null && b.deadline == null) return 0;
+        if (a.deadline == null) return 1; // a goes after b
+        if (b.deadline == null) return -1; // a goes before b
+        return a.deadline!.compareTo(b.deadline!);
+      });
     }
     return tasks;
   }
@@ -404,6 +420,9 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           },
           onEventAdded: (event) {
             _addEvent(event);
+          },
+          onEventUpdated: (event) {
+            _saveEvent(event);
           },
         ),
       ),
@@ -932,7 +951,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                           label: Text(section),
                           selected: _selectedSections.contains(section),
                           selectedColor: const Color.fromARGB(255, 67, 195, 144)
-                              .withOpacity(0.2),
+                              .withValues(alpha: 0.2),
                           onSelected: (isSelected) {
                             setState(() {
                               if (isSelected) {

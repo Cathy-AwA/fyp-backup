@@ -6,105 +6,131 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 class DatabaseService {
   static const _dbName = 'fyp_app.db';
-  static const _dbVersion = 1;
+  static const _dbVersion = 2;
 
   static Database? _db;
 
   static Future<Database> instance() async {
     if (_db != null) return _db!;
 
-    // Configure database factory based on platform
-    if (kIsWeb) {
-      databaseFactory = databaseFactoryFfiWeb;
-    } else if (_isDesktop) {
-      sqfliteFfiInit();
-      databaseFactory = databaseFactoryFfi;
+    try {
+      // Configure database factory based on platform
+      if (kIsWeb) {
+        databaseFactory = databaseFactoryFfiWeb;
+      } else if (_isDesktop) {
+        sqfliteFfiInit();
+        databaseFactory = databaseFactoryFfi;
+      }
+
+      final String path;
+      if (kIsWeb) {
+        path = _dbName;
+      } else {
+        final base = await getDatabasesPath();
+        path = p.join(base, _dbName);
+      }
+
+      _db = await openDatabase(
+        path,
+        version: _dbVersion,
+        onCreate: (db, version) async {
+          // Tasks table
+          await db.execute('''
+            CREATE TABLE tasks(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              title TEXT NOT NULL,
+              deadline TEXT,
+              priority TEXT,
+              list_name TEXT NOT NULL,
+              section TEXT NOT NULL,
+              is_completed INTEGER NOT NULL DEFAULT 0,
+              notification_time TEXT,
+              description TEXT,
+              created_at TEXT NOT NULL,
+              completed_at TEXT,
+              manual_time_minutes INTEGER,
+              parent_task_id INTEGER,
+              FOREIGN KEY (parent_task_id) REFERENCES tasks(id) ON DELETE CASCADE
+            )
+          ''');
+
+          // Events table
+          await db.execute('''
+            CREATE TABLE events(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              title TEXT NOT NULL,
+              status TEXT NOT NULL DEFAULT 'Ongoing',
+              start_time TEXT,
+              end_time TEXT,
+              list_name TEXT NOT NULL,
+              section TEXT NOT NULL,
+              notification_enabled INTEGER NOT NULL DEFAULT 0,
+              description TEXT,
+              created_at TEXT NOT NULL,
+              repeat_type TEXT,
+              repeat_end_date TEXT,
+              repeat_interval INTEGER,
+              repeat_unit TEXT,
+              repeat_days_of_week TEXT,
+              parent_event_id INTEGER,
+              FOREIGN KEY (parent_event_id) REFERENCES events(id) ON DELETE CASCADE
+            )
+          ''');
+
+          // Waiting Items table
+          await db.execute('''
+            CREATE TABLE waiting_items(
+              id TEXT PRIMARY KEY,
+              content TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              file_path TEXT,
+              file_bytes BLOB,
+              recognized_text TEXT,
+              type TEXT NOT NULL,
+              waiting_for TEXT,
+              follow_up_date TEXT,
+              notes TEXT,
+              is_resolved INTEGER NOT NULL DEFAULT 0
+            )
+          ''');
+
+          // Future Items table
+          await db.execute('''
+            CREATE TABLE future_items(
+              id TEXT PRIMARY KEY,
+              content TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              file_path TEXT,
+              file_bytes BLOB,
+              recognized_text TEXT,
+              type TEXT NOT NULL,
+              notes TEXT,
+              review_date TEXT
+            )
+          ''');
+        },
+        onUpgrade: (db, oldV, newV) async {
+          // Migration from version 1 to 2: Add repeat fields to events table
+          if (oldV < 2) {
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_type TEXT');
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_end_date TEXT');
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_interval INTEGER');
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_unit TEXT');
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_days_of_week TEXT');
+            await db.execute('ALTER TABLE events ADD COLUMN parent_event_id INTEGER REFERENCES events(id) ON DELETE CASCADE');
+          }
+        },
+        onConfigure: (db) async {
+          // Enable foreign keys
+          await db.execute('PRAGMA foreign_keys = ON');
+        },
+      );
+
+      return _db!;
+    } catch (e) {
+      debugPrint('Error initializing database: $e');
+      rethrow;
     }
-
-    final String path;
-    if (kIsWeb) {
-      path = _dbName;
-    } else {
-      final base = await getDatabasesPath();
-      path = p.join(base, _dbName);
-    }
-    _db = await openDatabase(
-      path,
-      version: _dbVersion,
-      onCreate: (db, version) async {
-        // Tasks table
-        await db.execute('''
-          CREATE TABLE tasks(
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            deadline TEXT,
-            priority TEXT,
-            list_name TEXT NOT NULL,
-            section TEXT NOT NULL,
-            is_completed INTEGER NOT NULL DEFAULT 0,
-            notification_time TEXT,
-            description TEXT,
-            created_at TEXT NOT NULL,
-            completed_at TEXT,
-            manual_time_minutes INTEGER,
-            parent_task_id INTEGER,
-            FOREIGN KEY (parent_task_id) REFERENCES tasks(id) ON DELETE CASCADE
-          )
-        ''');
-
-        // Events table
-        await db.execute('''
-          CREATE TABLE events(
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'Ongoing',
-            start_time TEXT,
-            end_time TEXT,
-            list_name TEXT NOT NULL,
-            section TEXT NOT NULL,
-            notification_enabled INTEGER NOT NULL DEFAULT 0,
-            description TEXT,
-            created_at TEXT NOT NULL
-          )
-        ''');
-
-        // Waiting Items table
-        await db.execute('''
-          CREATE TABLE waiting_items(
-            id TEXT PRIMARY KEY,
-            content TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            file_path TEXT,
-            file_bytes BLOB,
-            recognized_text TEXT,
-            type TEXT NOT NULL,
-            waiting_for TEXT,
-            follow_up_date TEXT,
-            notes TEXT,
-            is_resolved INTEGER NOT NULL DEFAULT 0
-          )
-        ''');
-
-        // Future Items table
-        await db.execute('''
-          CREATE TABLE future_items(
-            id TEXT PRIMARY KEY,
-            content TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            file_path TEXT,
-            file_bytes BLOB,
-            recognized_text TEXT,
-            type TEXT NOT NULL,
-            notes TEXT,
-            review_date TEXT
-          )
-        ''');
-      },
-      onUpgrade: (db, oldV, newV) async {
-        // Future migrations go here
-      },
-    );
-    return _db!;
   }
 
   static bool get _isDesktop {

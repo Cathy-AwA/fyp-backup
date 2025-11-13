@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../models/event.dart';
 import '../widgets/add_event_dialog.dart';
+import '../widgets/edit_event_dialog.dart';
 import '../widgets/bottom_navigation_bar.dart';
 import '../utils/app_utils.dart';
 
@@ -11,6 +12,7 @@ class ViewEventPage extends StatefulWidget {
   final List<String> sections;
   final ValueChanged<String> onSectionCreated;
   final Function(Event) onEventAdded;
+  final Function(Event)? onEventUpdated;
 
   const ViewEventPage({
     super.key,
@@ -19,6 +21,7 @@ class ViewEventPage extends StatefulWidget {
     required this.sections,
     required this.onSectionCreated,
     required this.onEventAdded,
+    this.onEventUpdated,
   });
 
   @override
@@ -30,16 +33,29 @@ class _ViewEventPageState extends State<ViewEventPage> {
   DateTime _focusedDay = DateTime.now();
   DateTime? _selectedDay;
   late List<String> _availableSections;
+  late List<Event> _localEvents;
 
   @override
   void initState() {
     super.initState();
     _selectedDay = _focusedDay;
     _availableSections = [...widget.sections];
+    _localEvents = [...widget.events];
+  }
+
+  @override
+  void didUpdateWidget(ViewEventPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.events != widget.events) {
+      _localEvents = [...widget.events];
+    }
+    if (oldWidget.sections != widget.sections) {
+      _availableSections = [...widget.sections];
+    }
   }
 
   List<Event> _getEventsForDay(DateTime day) {
-    return widget.events.where((event) {
+    return _localEvents.where((event) {
       final start = event.startTime;
       final end = event.endTime;
       if (start == null && end == null) return false;
@@ -127,6 +143,16 @@ class _ViewEventPageState extends State<ViewEventPage> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Close'),
           ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _showEditEventDialog(event);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+            ),
+            child: const Text('Edit', style: TextStyle(color: Colors.white)),
+          ),
         ],
       ),
     );
@@ -147,6 +173,37 @@ class _ViewEventPageState extends State<ViewEventPage> {
     );
   }
 
+  void _showEditEventDialog(Event event) {
+    showDialog(
+      context: context,
+      builder: (context) => EditEventDialog(
+        event: event,
+        availableSections: List<String>.from(_availableSections),
+        onSectionCreated: (section) {
+          _registerSection(section);
+          setState(() {});
+        },
+        onEventUpdated: (updatedEvent) {
+          // Update event in local list
+          final index = _localEvents.indexWhere((e) => e.id == event.id);
+          if (index != -1) {
+            final eventWithId = updatedEvent.copyWith(
+              id: event.id,
+              createdAt: event.createdAt,
+            );
+            setState(() {
+              _localEvents[index] = eventWithId;
+            });
+            // Notify parent if callback is provided
+            if (widget.onEventUpdated != null) {
+              widget.onEventUpdated!(eventWithId);
+            }
+          }
+        },
+      ),
+    );
+  }
+
 
   void _showAddEventDialog() {
     showDialog(
@@ -160,7 +217,9 @@ class _ViewEventPageState extends State<ViewEventPage> {
         },
         onEventAdded: (event) {
           widget.onEventAdded(event);
-          setState(() {});
+          setState(() {
+            _localEvents.add(event);
+          });
         },
       ),
     );

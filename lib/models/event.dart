@@ -10,6 +10,14 @@ class Event {
   final String? description;
   final DateTime createdAt;
 
+  // Repeat functionality
+  final String? repeatType; // 'None', 'Daily', 'Weekly', 'Weekday', 'Weekend', 'Monthly', 'Custom'
+  final DateTime? repeatEndDate;
+  final int? repeatInterval; // For custom repeat (e.g., every 2 days, every 3 weeks)
+  final String? repeatUnit; // For custom repeat: 'day', 'week', 'month'
+  final List<int>? repeatDaysOfWeek; // For weekly repeat: [1=Mon, 2=Tue, ..., 7=Sun]
+  final int? parentEventId; // Reference to original event if this is a repeated instance
+
   Event({
     this.id,
     required this.title,
@@ -21,6 +29,12 @@ class Event {
     this.notificationEnabled = false,
     this.description,
     DateTime? createdAt,
+    this.repeatType,
+    this.repeatEndDate,
+    this.repeatInterval,
+    this.repeatUnit,
+    this.repeatDaysOfWeek,
+    this.parentEventId,
   }) : createdAt = createdAt ?? DateTime.now();
 
   bool get hasDuration => startTime != null && endTime != null;
@@ -59,6 +73,12 @@ class Event {
       'notification_enabled': notificationEnabled ? 1 : 0,
       'description': description,
       'created_at': createdAt.toIso8601String(),
+      'repeat_type': repeatType,
+      'repeat_end_date': repeatEndDate?.toIso8601String(),
+      'repeat_interval': repeatInterval,
+      'repeat_unit': repeatUnit,
+      'repeat_days_of_week': repeatDaysOfWeek?.join(','),
+      'parent_event_id': parentEventId,
     };
   }
 
@@ -78,6 +98,20 @@ class Event {
       notificationEnabled: (map['notification_enabled'] as int) == 1,
       description: map['description'] as String?,
       createdAt: DateTime.parse(map['created_at'] as String),
+      repeatType: map['repeat_type'] as String?,
+      repeatEndDate: map['repeat_end_date'] != null
+          ? DateTime.parse(map['repeat_end_date'] as String)
+          : null,
+      repeatInterval: map['repeat_interval'] as int?,
+      repeatUnit: map['repeat_unit'] as String?,
+      repeatDaysOfWeek: map['repeat_days_of_week'] != null
+          ? (map['repeat_days_of_week'] as String)
+              .split(',')
+              .where((s) => s.isNotEmpty)
+              .map((s) => int.parse(s))
+              .toList()
+          : null,
+      parentEventId: map['parent_event_id'] as int?,
     );
   }
 
@@ -92,6 +126,12 @@ class Event {
     bool? notificationEnabled,
     String? description,
     DateTime? createdAt,
+    String? repeatType,
+    DateTime? repeatEndDate,
+    int? repeatInterval,
+    String? repeatUnit,
+    List<int>? repeatDaysOfWeek,
+    int? parentEventId,
   }) {
     return Event(
       id: id ?? this.id,
@@ -104,6 +144,12 @@ class Event {
       notificationEnabled: notificationEnabled ?? this.notificationEnabled,
       description: description ?? this.description,
       createdAt: createdAt ?? this.createdAt,
+      repeatType: repeatType ?? this.repeatType,
+      repeatEndDate: repeatEndDate ?? this.repeatEndDate,
+      repeatInterval: repeatInterval ?? this.repeatInterval,
+      repeatUnit: repeatUnit ?? this.repeatUnit,
+      repeatDaysOfWeek: repeatDaysOfWeek ?? this.repeatDaysOfWeek,
+      parentEventId: parentEventId ?? this.parentEventId,
     );
   }
 }

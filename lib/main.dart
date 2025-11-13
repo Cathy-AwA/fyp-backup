@@ -1,18 +1,18 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'pages/login_page.dart';
 import 'services/auth_service.dart';
 import 'pages/view_task_page.dart';
 import 'data/database_service.dart';
-import 'data/database_helper.dart';
+import 'services/notification_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize database on app startup
-  await DatabaseService.instance();
-
-  // Print database location for debugging
-  await DatabaseHelper.printDatabaseLocation();
+  // Initialize critical services in background to avoid blocking UI
+  // Services will handle their own initialization when needed
+  DatabaseService.instance().then((_) => debugPrint('Database initialized'));
+  NotificationService().initialize().then((_) => debugPrint('Notifications initialized'));
 
   runApp(const MyApp());
 }
@@ -54,10 +54,12 @@ class _AuthCheckerState extends State<AuthChecker> {
 
   Future<void> _checkAuthStatus() async {
     final loggedIn = await _authService.isLoggedIn();
-    setState(() {
-      _isLoggedIn = loggedIn;
-      _isLoading = false;
-    });
+    if (mounted) {
+      setState(() {
+        _isLoggedIn = loggedIn;
+        _isLoading = false;
+      });
+    }
   }
 
   @override

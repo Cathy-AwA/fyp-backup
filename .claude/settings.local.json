@@ -20,7 +20,10 @@
       "Bash(flutter build:*)",
       "Bash(Select-String \"error|Error|ERROR\" -Context 2)",
       "Bash(powershell -Command \"Start-Sleep -Seconds 20\")",
-      "Bash(powershell -Command \"Start-Sleep -Seconds 25\")"
+      "Bash(powershell -Command \"Start-Sleep -Seconds 25\")",
+      "Bash(git log:*)",
+      "Bash(powershell:*)",
+      "Bash(flutter clean:*)"
     ],
     "deny": [],
     "ask": []
