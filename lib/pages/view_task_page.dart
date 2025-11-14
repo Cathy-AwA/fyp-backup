@@ -6,7 +6,6 @@ import '../data/event_dao.dart';
 import '../widgets/add_list_dialog.dart';
 import '../widgets/add_section_dialog.dart';
 import '../widgets/add_task_dialog.dart';
-import '../widgets/time_tracking_dialog.dart';
 import '../widgets/edit_task_dialog.dart';
 import '../widgets/edit_event_dialog.dart';
 import '../widgets/move_to_dialog.dart';
@@ -195,6 +194,15 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     }
   }
 
+  // Format duration in minutes to a readable string
+  String _formatDuration(int? minutes) {
+    if (minutes == null) return 'N/A';
+    if (minutes < 60) return '${minutes}m';
+    final hours = minutes ~/ 60;
+    final mins = minutes % 60;
+    return mins > 0 ? '${hours}h ${mins}m' : '${hours}h';
+  }
+
   Future<void> _addTask(Task task) async {
     final insertedId = await TaskDao.insert(task);
     if (!mounted) return;
@@ -322,26 +330,13 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
   Future<void> _toggleTaskCompletion(Task task) async {
     if (!task.isCompleted) {
-      // Task is being marked as completed - show time tracking dialog
-      final result = await showDialog<TimeTrackingResult>(
-        context: context,
-        barrierDismissible: true,
-        builder: (BuildContext context) {
-          return TimeTrackingDialog(taskCreatedAt: task.createdAt);
-        },
-      );
-
-      // If user dismissed the dialog (tapped outside), don't mark as complete
-      if (result == null || result.cancelled) {
-        return; // Cancel the completion action
-      }
-
-      // User confirmed (either Skip or Confirm button)
+      // Task is being marked as completed - no longer show time tracking dialog
+      // Time is now estimated when creating/editing, and can be adjusted in history
       final now = DateTime.now();
       setState(() {
         task.isCompleted = true;
         task.completedAt = now;
-        task.manualTimeMinutes = result.minutes;
+        // Keep estimated time, don't set actual time yet (user can set it later from history)
         _cacheTask(task);
       });
     } else {
@@ -349,7 +344,8 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       setState(() {
         task.isCompleted = false;
         task.completedAt = null;
-        task.manualTimeMinutes = null;
+        // Clear actual time when uncompleting, keep estimated time
+        task.actualTimeMinutes = null;
         _cacheTask(task);
       });
     }
@@ -361,7 +357,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   void _onTaskReAdded(Task task) {
     task.isCompleted = false;
     task.completedAt = null;
-    task.manualTimeMinutes = null;
+    task.actualTimeMinutes = null;
     _saveTask(task);
   }
 
@@ -480,7 +476,6 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             listName: task.listName,
             isCompleted: task.isCompleted,
             completedAt: task.completedAt,
-            manualTimeMinutes: task.manualTimeMinutes,
           );
           _saveTask(persistedTask);
         },
@@ -1283,6 +1278,15 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                if (task.estimatedTimeMinutes != null)
+                  Text(
+                    'Est. time: ${_formatDuration(task.estimatedTimeMinutes)}',
+                    style: TextStyle(
+                      color: Colors.blue[700],
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 if (task.description != null && task.description!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
@@ -1364,6 +1368,15 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                 'Priority: ${subtask.priority}',
                 style: TextStyle(
                   color: AppUtils.priorityColor(subtask.priority),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            if (subtask.estimatedTimeMinutes != null)
+              Text(
+                'Est. time: ${_formatDuration(subtask.estimatedTimeMinutes)}',
+                style: TextStyle(
+                  color: Colors.blue[700],
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),

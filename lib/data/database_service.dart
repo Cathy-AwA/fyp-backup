@@ -6,7 +6,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 class DatabaseService {
   static const _dbName = 'fyp_app.db';
-  static const _dbVersion = 2;
+  static const _dbVersion = 3; // Incremented for time tracking migration
 
   static Database? _db;
 
@@ -49,6 +49,8 @@ class DatabaseService {
               created_at TEXT NOT NULL,
               completed_at TEXT,
               manual_time_minutes INTEGER,
+              estimated_time_minutes INTEGER,
+              actual_time_minutes INTEGER,
               parent_task_id INTEGER,
               FOREIGN KEY (parent_task_id) REFERENCES tasks(id) ON DELETE CASCADE
             )
@@ -118,6 +120,14 @@ class DatabaseService {
             await db.execute('ALTER TABLE events ADD COLUMN repeat_unit TEXT');
             await db.execute('ALTER TABLE events ADD COLUMN repeat_days_of_week TEXT');
             await db.execute('ALTER TABLE events ADD COLUMN parent_event_id INTEGER REFERENCES events(id) ON DELETE CASCADE');
+          }
+
+          // Migration from version 2 to 3: Add time tracking columns to tasks table
+          if (oldV < 3) {
+            await db.execute('ALTER TABLE tasks ADD COLUMN estimated_time_minutes INTEGER');
+            await db.execute('ALTER TABLE tasks ADD COLUMN actual_time_minutes INTEGER');
+            // Note: manual_time_minutes is kept for backward compatibility during migration
+            // The fromMap method in Task model handles migrating old data to estimatedTimeMinutes
           }
         },
         onConfigure: (db) async {

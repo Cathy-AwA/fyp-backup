@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/task.dart';
 import '../models/event.dart';
+import 'time_estimation_widget.dart';
 
 class AddTaskDialog extends StatefulWidget {
   final Function(Task) onTaskAdded;
@@ -36,6 +37,7 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
   String? _validationMessage;
   final List<TextEditingController> _subtaskControllers = [];
   String _scheduleType = 'none'; // 'date', 'duration', or 'none'
+  int? _estimatedTimeMinutes; // For time tracking
 
   final Map<String, Color> _priorityColors = {
     'P1': Colors.red,
@@ -193,6 +195,7 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
           ? null
           : _descriptionController.text.trim(),
       subtasks: subtasks.isEmpty ? null : subtasks,
+      estimatedTimeMinutes: _estimatedTimeMinutes,
     );
 
     widget.onTaskAdded(task);
@@ -1017,6 +1020,16 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
                 ),
               ),
               const SizedBox(height: 16),
+              // Time Estimation Widget
+              TimeEstimationWidget(
+                initialMinutes: _estimatedTimeMinutes,
+                onTimeChanged: (minutes) {
+                  setState(() {
+                    _estimatedTimeMinutes = minutes;
+                  });
+                },
+              ),
+              const SizedBox(height: 24),
               Text('Subtasks', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
               _buildSubtasksSection(),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/task.dart';
+import 'time_estimation_widget.dart';
 
 /// Dialog widget for editing an existing task
 class EditTaskDialog extends StatefulWidget {
@@ -29,6 +30,7 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
   late String _selectedSection;
   late List<String> _sections;
   String? _validationMessage;
+  int? _estimatedTimeMinutes; // For time estimation
 
   final Map<String, Color> _priorityColors = {
     'P1': Colors.red,
@@ -47,6 +49,7 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
     _selectedPriority = widget.task.priority;
     _selectedDeadline = widget.task.deadline;
     _selectedSection = widget.task.section;
+    _estimatedTimeMinutes = widget.task.estimatedTimeMinutes;
     _sections = [
       'not specific',
       ...widget.availableSections.where((s) => s != 'not specific')
@@ -154,7 +157,8 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
       notificationTime: widget.task.notificationTime,
       createdAt: widget.task.createdAt,
       completedAt: widget.task.completedAt,
-      manualTimeMinutes: widget.task.manualTimeMinutes,
+      estimatedTimeMinutes: _estimatedTimeMinutes,
+      actualTimeMinutes: widget.task.actualTimeMinutes,
     );
 
     widget.onTaskUpdated(updatedTask);
@@ -446,6 +450,16 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
                         hintText: 'Add extra details (optional)',
                         border: OutlineInputBorder(),
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Time estimation widget
+                    TimeEstimationWidget(
+                      initialMinutes: _estimatedTimeMinutes,
+                      onTimeChanged: (minutes) {
+                        setState(() {
+                          _estimatedTimeMinutes = minutes;
+                        });
+                      },
                     ),
                     if (_validationMessage != null) ...[
                       const SizedBox(height: 16),

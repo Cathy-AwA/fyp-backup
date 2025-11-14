@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../models/task.dart';
 import '../models/event.dart';
+import '../widgets/time_estimation_widget.dart';
 
 class RecordPage extends StatefulWidget {
   final List<Task> completedTasks;
@@ -168,6 +169,79 @@ class _RecordPageState extends State<RecordPage>
       default:
         return Colors.grey;
     }
+  }
+
+  // Show dialog to modify actual time spent on a completed task
+  void _showActualTimeDialog(Task task) {
+    int? actualTimeMinutes = task.actualTimeMinutes;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Actual Time Spent'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Task: ${task.title}',
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                  const SizedBox(height: 8),
+                  if (task.estimatedTimeMinutes != null)
+                    Text(
+                      'Estimated: ${_formatDuration(task.estimatedTimeMinutes)}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey[700],
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  TimeEstimationWidget(
+                    initialMinutes: actualTimeMinutes ?? task.estimatedTimeMinutes,
+                    onTimeChanged: (minutes) {
+                      setDialogState(() {
+                        actualTimeMinutes = minutes;
+                      });
+                    },
+                    label: 'Actual time spent (optional)',
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    // Update the task with the actual time
+                    final updatedTask = task.copyWith(
+                      actualTimeMinutes: actualTimeMinutes,
+                    );
+                    widget.onTaskModified(task, updatedTask);
+                    setState(() {
+                      // Update the local state
+                    });
+                    Navigator.of(context).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Actual time updated'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  child: const Text('Save'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   void _showModifyTaskDialog(Task originalTask) {
@@ -1182,15 +1256,46 @@ class _RecordPageState extends State<RecordPage>
                                         color: Colors.black54,
                                       ),
                                     ),
-                                  if (task.timeTaken != null)
-                                    Text(
-                                      'Time taken: ${_formatDuration(task.timeTaken)}'
-                                      '${task.manualTimeMinutes != null ? ' (recorded)' : ' (auto)'}',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w500,
-                                        color: Colors.green,
-                                      ),
+                                  if (task.estimatedTimeMinutes != null ||
+                                      task.actualTimeMinutes != null)
+                                    Row(
+                                      children: [
+                                        if (task.estimatedTimeMinutes != null)
+                                          Text(
+                                            'Est: ${_formatDuration(task.estimatedTimeMinutes)}',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.grey[600],
+                                            ),
+                                          ),
+                                        if (task.estimatedTimeMinutes != null &&
+                                            task.actualTimeMinutes != null)
+                                          Text(
+                                            ' | ',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.grey[600],
+                                            ),
+                                          ),
+                                        if (task.actualTimeMinutes != null)
+                                          Text(
+                                            'Actual: ${_formatDuration(task.actualTimeMinutes)}',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w500,
+                                              color: Colors.green,
+                                            ),
+                                          ),
+                                        const SizedBox(width: 4),
+                                        InkWell(
+                                          onTap: () => _showActualTimeDialog(task),
+                                          child: Icon(
+                                            Icons.edit_outlined,
+                                            size: 14,
+                                            color: Colors.blue[700],
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   Text(
                                     task.priority != null

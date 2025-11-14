@@ -11,14 +11,16 @@ class Task {
   final String? description;
   final DateTime createdAt;
   DateTime? completedAt;
-  int? manualTimeMinutes; // Manually recorded time in minutes
+  int? estimatedTimeMinutes; // Estimated time when creating/editing task (optional)
+  int? actualTimeMinutes; // Actual time spent on task (optional, can be set from history)
   final int? parentTaskId; // For subtasks
 
   // Time taken to complete the task in minutes
+  // For backward compatibility: prioritize actualTime, then fall back to auto-calculation
   int? get timeTaken {
-    // Prioritize manually recorded time if available
-    if (manualTimeMinutes != null) {
-      return manualTimeMinutes;
+    // Prioritize actual time if available
+    if (actualTimeMinutes != null) {
+      return actualTimeMinutes;
     }
     // Otherwise, calculate from completion time
     if (completedAt != null) {
@@ -40,7 +42,8 @@ class Task {
     this.description,
     DateTime? createdAt,
     this.completedAt,
-    this.manualTimeMinutes,
+    this.estimatedTimeMinutes,
+    this.actualTimeMinutes,
     this.parentTaskId,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -57,7 +60,8 @@ class Task {
       'description': description,
       'created_at': createdAt.toIso8601String(),
       'completed_at': completedAt?.toIso8601String(),
-      'manual_time_minutes': manualTimeMinutes,
+      'estimated_time_minutes': estimatedTimeMinutes,
+      'actual_time_minutes': actualTimeMinutes,
       'parent_task_id': parentTaskId,
     };
   }
@@ -79,7 +83,9 @@ class Task {
       completedAt: map['completed_at'] != null
           ? DateTime.parse(map['completed_at'] as String)
           : null,
-      manualTimeMinutes: map['manual_time_minutes'] as int?,
+      estimatedTimeMinutes: map['estimated_time_minutes'] as int? ??
+                            map['manual_time_minutes'] as int?, // Migration: use old manual_time as estimate if exists
+      actualTimeMinutes: map['actual_time_minutes'] as int?,
       parentTaskId: map['parent_task_id'] as int?,
       // Note: subtasks will be loaded separately
     );
@@ -98,7 +104,8 @@ class Task {
     String? description,
     DateTime? createdAt,
     DateTime? completedAt,
-    int? manualTimeMinutes,
+    int? estimatedTimeMinutes,
+    int? actualTimeMinutes,
     int? parentTaskId,
   }) {
     return Task(
@@ -114,7 +121,8 @@ class Task {
       description: description ?? this.description,
       createdAt: createdAt ?? this.createdAt,
       completedAt: completedAt ?? this.completedAt,
-      manualTimeMinutes: manualTimeMinutes ?? this.manualTimeMinutes,
+      estimatedTimeMinutes: estimatedTimeMinutes ?? this.estimatedTimeMinutes,
+      actualTimeMinutes: actualTimeMinutes ?? this.actualTimeMinutes,
       parentTaskId: parentTaskId ?? this.parentTaskId,
     );
   }
