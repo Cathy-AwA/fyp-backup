@@ -12,6 +12,7 @@ import '../widgets/move_to_dialog.dart';
 import '../widgets/section_selector_dialog.dart';
 import '../widgets/bottom_navigation_bar.dart';
 import '../utils/app_utils.dart';
+import '../utils/undo_snackbar.dart';
 import '../services/auth_service.dart';
 import 'record_page.dart';
 import 'view_event_page.dart';
@@ -369,16 +370,48 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   Future<void> _toggleTaskCompletion(Task task) async {
+    // Dismiss any existing undo snackbar when user performs new action
+    UndoSnackbar.hide();
+
     if (!task.isCompleted) {
       // Task is being marked as completed - no longer show time tracking dialog
       // Time is now estimated when creating/editing, and can be adjusted in history
       final now = DateTime.now();
+
+      // Store previous state for undo
+      final wasCompleted = task.isCompleted;
+      final previousCompletedAt = task.completedAt;
+      final previousActualTime = task.actualTimeMinutes;
+
       setState(() {
         task.isCompleted = true;
         task.completedAt = now;
         // Keep estimated time, don't set actual time yet (user can set it later from history)
         _cacheTask(task);
       });
+
+      if (task.id != null) {
+        await TaskDao.update(task);
+      }
+
+      // Show undo snackbar
+      if (mounted) {
+        UndoSnackbar.show(
+          context: context,
+          message: 'Completed task',
+          onUndo: () async {
+            setState(() {
+              task.isCompleted = wasCompleted;
+              task.completedAt = previousCompletedAt;
+              task.actualTimeMinutes = previousActualTime;
+              _cacheTask(task);
+            });
+            if (task.id != null) {
+              await TaskDao.update(task);
+            }
+          },
+        );
+      }
     } else {
       // Task is being uncompleted
       setState(() {
@@ -388,9 +421,10 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         task.actualTimeMinutes = null;
         _cacheTask(task);
       });
-    }
-    if (task.id != null) {
-      await TaskDao.update(task);
+
+      if (task.id != null) {
+        await TaskDao.update(task);
+      }
     }
   }
 
@@ -499,6 +533,9 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
 
   void _showEditTaskDialog(Task task) {
+    // Dismiss any existing undo snackbar when user performs new action
+    UndoSnackbar.hide();
+
     showDialog(
       context: context,
       builder: (context) => EditTaskDialog(
@@ -524,31 +561,34 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   void _confirmDeleteTask(Task task) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Task'),
-        content: Text('Are you sure you want to delete "${task.title}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              await _deleteTaskEntry(task);
-              if (!mounted) return;
-              ScaffoldMessenger.of(this.context).showSnackBar(
-                const SnackBar(content: Text('Task deleted')),
-              );
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
+    // Dismiss any existing undo snackbar when user performs new action
+    UndoSnackbar.hide();
+
+    // Make a deep copy of the task for undo
+    final taskCopy = task.copyWith();
+
+    // Delete immediately without confirmation dialog
+    _deleteTaskEntry(task).then((_) {
+      if (!mounted) return;
+
+      // Show undo snackbar
+      UndoSnackbar.show(
+        context: context,
+        message: 'Deleted',
+        onUndo: () async {
+          // Restore the task
+          if (taskCopy.id != null) {
+            // Re-insert into database
+            await TaskDao.insert(taskCopy);
+          }
+          if (mounted) {
+            setState(() {
+              _cacheTask(taskCopy);
+            });
+          }
+        },
+      );
+    });
   }
 
   Future<void> _showMoveTaskDialog(Task task) async {
@@ -1462,31 +1502,34 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   void _confirmDeleteEvent(Event event) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Event'),
-        content: Text('Are you sure you want to delete "${event.title}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              await _deleteEventEntry(event);
-              if (!mounted) return;
-              ScaffoldMessenger.of(this.context).showSnackBar(
-                const SnackBar(content: Text('Event deleted')),
-              );
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
+    // Dismiss any existing undo snackbar when user performs new action
+    UndoSnackbar.hide();
+
+    // Make a deep copy of the event for undo
+    final eventCopy = event.copyWith();
+
+    // Delete immediately without confirmation dialog
+    _deleteEventEntry(event).then((_) {
+      if (!mounted) return;
+
+      // Show undo snackbar
+      UndoSnackbar.show(
+        context: context,
+        message: 'Deleted',
+        onUndo: () async {
+          // Restore the event
+          if (eventCopy.id != null) {
+            // Re-insert into database
+            await EventDao.insert(eventCopy);
+          }
+          if (mounted) {
+            setState(() {
+              _cacheEvent(eventCopy);
+            });
+          }
+        },
+      );
+    });
   }
 
   Widget _buildEventBlock(List<Event> events) {
@@ -1568,6 +1611,9 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   void _showAddDialog(BuildContext context) {
+    // Dismiss any existing undo snackbar when user performs new action
+    UndoSnackbar.hide();
+
     showDialog(
       context: context,
       builder: (context) => AddTaskDialog(
