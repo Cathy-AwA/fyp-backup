@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../models/event.dart';
-import '../utils/app_utils.dart';
 
 /// Dialog widget for adding a new event
 class AddEventDialog extends StatefulWidget {
@@ -22,296 +21,808 @@ class AddEventDialog extends StatefulWidget {
 }
 
 class _AddEventDialogState extends State<AddEventDialog> {
-  String _eventName = '';
-  DateTime? _startTime;
-  DateTime? _endTime;
-  bool _enableNotification = false;
-  String _eventDescription = '';
-  String? _selectedSection;
-  String? _validationMessage;
+  late final TextEditingController _titleController;
+  late final TextEditingController _descriptionController;
   late final TextEditingController _sectionController;
+  late DateTime? _selectedStartDate;
+  late TimeOfDay? _selectedStartTime;
+  late DateTime? _selectedEndDate;
+  late TimeOfDay? _selectedEndTime;
+  late String _selectedSection;
+  late bool _notificationEnabled;
+  late List<String> _sections;
+  String? _validationMessage;
+  bool _isAllDay = false;
+
+  // Repeat functionality
+  String _repeatType = 'None';
+  DateTime? _repeatEndDate;
+  int _customInterval = 1;
+  String _customUnit = 'day';
+  Set<int> _selectedWeekDays = {};
 
   @override
   void initState() {
     super.initState();
+    _titleController = TextEditingController();
+    _descriptionController = TextEditingController();
+    _sectionController = TextEditingController();
+
+    _selectedStartDate = null;
+    _selectedStartTime = null;
+    _selectedEndDate = null;
+    _selectedEndTime = null;
+
     _selectedSection = widget.availableSections.isNotEmpty
         ? widget.availableSections.first
-        : null;
-    _sectionController = TextEditingController(text: _selectedSection ?? '');
+        : 'not specific';
+    _notificationEnabled = false;
+    _sections = [
+      'not specific',
+      ...widget.availableSections.where((s) => s != 'not specific')
+    ];
   }
 
   @override
   void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
     _sectionController.dispose();
     super.dispose();
   }
 
-  Future<DateTime?> _pickDateTime(DateTime? initial) async {
-    final now = DateTime.now();
-    final initialDate = initial ?? now;
+  Future<void> _selectStartDate() async {
     final date = await showDatePicker(
       context: context,
-      initialDate: initialDate,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: DateTime(now.year + 5),
+      initialDate: _selectedStartDate ?? DateTime.now(),
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime(DateTime.now().year + 5),
     );
+    if (date == null || !mounted) return;
 
-    if (!mounted || date == null) return initial;
+    setState(() {
+      _selectedStartDate = date;
+    });
+  }
+
+  Future<void> _selectStartTime() async {
+    if (_selectedStartDate == null) {
+      // If no date is set, set today's date first
+      final now = DateTime.now();
+      _selectedStartDate = DateTime(now.year, now.month, now.day);
+    }
 
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(initialDate),
+      initialTime: _selectedStartTime ?? TimeOfDay.now(),
     );
+    if (time == null || !mounted) return;
 
-    if (!mounted || time == null) return initial;
-
-    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    setState(() {
+      _selectedStartTime = time;
+      _isAllDay = false;
+    });
   }
 
-  void _registerSection(String section) {
-    final trimmed = section.trim();
-    if (trimmed.isEmpty) return;
+  Future<void> _selectEndDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _selectedEndDate ?? _selectedStartDate ?? DateTime.now(),
+      firstDate: _selectedStartDate ?? DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime(DateTime.now().year + 5),
+    );
+    if (date == null || !mounted) return;
 
-    if (!widget.availableSections.contains(trimmed)) {
+    setState(() {
+      _selectedEndDate = date;
+    });
+  }
+
+  Future<void> _selectEndTime() async {
+    if (_selectedEndDate == null) {
+      final now = DateTime.now();
+      _selectedEndDate = DateTime(now.year, now.month, now.day);
+    }
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: _selectedEndTime ??
+          (_selectedStartTime != null
+            ? TimeOfDay(hour: _selectedStartTime!.hour + 1, minute: _selectedStartTime!.minute)
+            : TimeOfDay.now()),
+    );
+    if (time == null || !mounted) return;
+
+    setState(() {
+      _selectedEndTime = time;
+      _isAllDay = false;
+    });
+  }
+
+  void _createSection(String sectionName) {
+    if (!mounted) return;
+
+    final trimmed = sectionName.trim();
+    if (trimmed.isEmpty) {
+      setState(() => _validationMessage = 'Section name cannot be empty.');
+      return;
+    }
+
+    if (!_sections.contains(trimmed)) {
+      setState(() {
+        _sections.add(trimmed);
+        _selectedSection = trimmed;
+        _sectionController.text = trimmed;
+        _validationMessage = null;
+      });
       widget.onSectionCreated(trimmed);
+    } else {
+      setState(() {
+        _selectedSection = trimmed;
+        _sectionController.text = trimmed;
+        _validationMessage = null;
+      });
     }
   }
 
   void _addEvent() {
-    final sectionName = _sectionController.text.trim().isNotEmpty
-        ? _sectionController.text.trim()
-        : (_selectedSection ?? '');
-
-    if (_eventName.trim().isEmpty) {
-      setState(() => _validationMessage = 'Please give this event a name.');
+    if (_titleController.text.trim().isEmpty) {
+      setState(() => _validationMessage = 'Please give this event a title.');
       return;
     }
 
-    if (sectionName.isEmpty) {
-      setState(() => _validationMessage = 'Choose or create a section.');
+    if (_selectedStartDate == null || _selectedEndDate == null) {
+      setState(() => _validationMessage = 'Please set both start and end dates.');
       return;
     }
 
-    if (_startTime == null || _endTime == null) {
-      setState(
-          () => _validationMessage = 'Please choose both start and end time.');
-      return;
+    // Build DateTime objects
+    DateTime startDateTime;
+    DateTime endDateTime;
+
+    if (_isAllDay || (_selectedStartTime == null && _selectedEndTime == null)) {
+      // All-day event: start at 00:00, end at 23:59
+      startDateTime = DateTime(
+        _selectedStartDate!.year,
+        _selectedStartDate!.month,
+        _selectedStartDate!.day,
+        0,
+        0,
+      );
+      endDateTime = DateTime(
+        _selectedEndDate!.year,
+        _selectedEndDate!.month,
+        _selectedEndDate!.day,
+        23,
+        59,
+      );
+    } else {
+      // Timed event
+      final startTime = _selectedStartTime ?? const TimeOfDay(hour: 9, minute: 0);
+      final endTime = _selectedEndTime ?? const TimeOfDay(hour: 10, minute: 0);
+
+      startDateTime = DateTime(
+        _selectedStartDate!.year,
+        _selectedStartDate!.month,
+        _selectedStartDate!.day,
+        startTime.hour,
+        startTime.minute,
+      );
+      endDateTime = DateTime(
+        _selectedEndDate!.year,
+        _selectedEndDate!.month,
+        _selectedEndDate!.day,
+        endTime.hour,
+        endTime.minute,
+      );
     }
 
-    if (!_startTime!.isBefore(_endTime!)) {
+    if (!startDateTime.isBefore(endDateTime)) {
       setState(() => _validationMessage = 'End time must be after start time.');
       return;
     }
 
-    _registerSection(sectionName);
+    if (_repeatType != 'None') {
+      if (_repeatEndDate == null) {
+        setState(() => _validationMessage = 'Please pick an end date for the repeat pattern.');
+        return;
+      }
+      if (_repeatType == 'Weekly' && _selectedWeekDays.isEmpty) {
+        setState(() => _validationMessage = 'Select at least one weekday.');
+        return;
+      }
+    }
 
     final newEvent = Event(
-      title: _eventName.trim(),
-      status: 'Ongoing',
-      startTime: _startTime,
-      endTime: _endTime,
+      title: _titleController.text.trim(),
+      description: _descriptionController.text.trim().isEmpty
+          ? null
+          : _descriptionController.text.trim(),
+      startTime: startDateTime,
+      endTime: endDateTime,
+      section: _selectedSection,
       listName: widget.currentListName,
-      section: sectionName,
-      notificationEnabled: _enableNotification,
-      description:
-          _eventDescription.trim().isEmpty ? null : _eventDescription.trim(),
+      status: 'Ongoing',
+      notificationEnabled: _notificationEnabled,
+      repeatType: _repeatType == 'None' ? null : _repeatType,
+      repeatEndDate: _repeatType == 'None' ? null : _repeatEndDate,
+      repeatInterval: _repeatType == 'Custom' ? _customInterval : null,
+      repeatUnit: _repeatType == 'Custom' ? _customUnit : null,
+      repeatDaysOfWeek: _repeatType == 'Weekly' ? _selectedWeekDays.toList() : null,
     );
 
     widget.onEventAdded(newEvent);
     Navigator.pop(context);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Add Event (${widget.currentListName})'),
-      content: SingleChildScrollView(
+  Widget _buildBottomActionBar() {
+    final theme = Theme.of(context);
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: theme.dividerColor.withValues(alpha: 0.3),
+            width: 1,
+          ),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      child: Row(
+        children: [
+          _ActionButton(
+            icon: Icons.calendar_today,
+            label: _getDateLabel(),
+            color: theme.colorScheme.primary,
+            onTap: _showDateTimePicker,
+          ),
+          const SizedBox(width: 4),
+          _ActionButton(
+            icon: Icons.repeat,
+            label: _getRepeatLabel(),
+            color: _repeatType != 'None' ? Colors.purple : Colors.grey,
+            onTap: _showRepeatPicker,
+          ),
+          const SizedBox(width: 4),
+          _ActionButton(
+            icon: Icons.folder,
+            label: _getSectionLabel(),
+            color: Colors.orange,
+            onTap: _showSectionPicker,
+          ),
+          const SizedBox(width: 4),
+          _ActionButton(
+            icon: _notificationEnabled ? Icons.notifications_active : Icons.notifications_off,
+            label: 'Notify',
+            color: _notificationEnabled ? Colors.green : Colors.grey,
+            onTap: () {
+              setState(() {
+                _notificationEnabled = !_notificationEnabled;
+              });
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _getRepeatLabel() {
+    if (_repeatType == 'None') return 'Repeat';
+    if (_repeatType == 'Custom') return 'Every $_customInterval $_customUnit${_customInterval > 1 ? 's' : ''}';
+    return _repeatType;
+  }
+
+  String _getDateLabel() {
+    if (_selectedStartDate != null) {
+      return '${_selectedStartDate!.month}/${_selectedStartDate!.day}';
+    }
+    return 'Date';
+  }
+
+  String _getSectionLabel() {
+    return _selectedSection;
+  }
+
+  void _showDateTimePicker() {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
-              decoration: const InputDecoration(
-                labelText: 'Event name',
-                hintText: 'Sprint review rehearsal',
-              ),
-              onChanged: (value) {
-                setState(() {
-                  _eventName = value;
-                  _validationMessage = null;
-                });
-              },
-            ),
-            const SizedBox(height: 12),
-            Text('Section', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final section in widget.availableSections)
-                  ChoiceChip(
-                    label: Text(section),
-                    selected: _selectedSection == section,
-                    onSelected: (value) {
-                      if (!value) return;
-                      setState(() {
-                        _selectedSection = section;
-                        _sectionController.text = section;
-                        _validationMessage = null;
-                      });
-                    },
-                  ),
-                ActionChip(
-                  label: const Text('Add section'),
-                  avatar: const Icon(Icons.add),
-                  onPressed: () async {
-                    final controller = TextEditingController();
-                    final newSection = await showDialog<String>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        title: const Text('Create section'),
-                        content: TextField(
-                          controller: controller,
-                          decoration: const InputDecoration(
-                            labelText: 'Section name',
-                            hintText: 'FYP',
-                          ),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context),
-                            child: const Text('Cancel'),
-                          ),
-                          ElevatedButton(
-                            onPressed: () =>
-                                Navigator.pop(context, controller.text.trim()),
-                            child: const Text('Add'),
-                          ),
-                        ],
-                      ),
-                    );
-                    controller.dispose();
-
-                    if (newSection != null && newSection.trim().isNotEmpty) {
-                      setState(() {
-                        _selectedSection = newSection.trim();
-                        _sectionController.text = _selectedSection!;
-                        _validationMessage = null;
-                      });
-                      _registerSection(newSection);
-                    }
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _sectionController,
-              decoration: const InputDecoration(
-                labelText: 'Section (type to customise)',
-                hintText: 'FYP milestones',
-              ),
-              onChanged: (_) {
-                setState(() {
-                  _validationMessage = null;
-                });
-              },
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final result = await _pickDateTime(_startTime);
-                if (!mounted) return;
-                setState(() {
-                  _startTime = result;
-                  _validationMessage = null;
-                });
-              },
-              icon: const Icon(Icons.play_arrow),
-              label: Text(
-                _startTime != null
-                    ? 'Start: ${AppUtils.formatDateTime(_startTime!)}'
-                    : 'Select start time',
-              ),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final result = await _pickDateTime(_endTime);
-                if (!mounted) return;
-                setState(() {
-                  _endTime = result;
-                  _validationMessage = null;
-                });
-              },
-              icon: const Icon(Icons.flag),
-              label: Text(
-                _endTime != null
-                    ? 'End: ${AppUtils.formatDateTime(_endTime!)}'
-                    : 'Select end time',
-              ),
-            ),
-            if (_startTime != null && _endTime != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Duration: ${_endTime!.difference(_startTime!).inMinutes} minutes',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            const SizedBox(height: 12),
-            TextField(
-              decoration: const InputDecoration(
-                labelText: 'Description (optional)',
-                border: OutlineInputBorder(),
-              ),
-              maxLines: 3,
-              onChanged: (value) {
-                setState(() {
-                  _eventDescription = value;
-                });
-              },
-            ),
-            const SizedBox(height: 12),
             CheckboxListTile(
-              value: _enableNotification,
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Enable notification'),
+              title: const Text('All-day event'),
+              value: _isAllDay,
               onChanged: (value) {
                 setState(() {
-                  _enableNotification = value ?? false;
+                  _isAllDay = value ?? false;
+                  if (_isAllDay) {
+                    _selectedStartTime = null;
+                    _selectedEndTime = null;
+                  }
                 });
+                Navigator.pop(context);
               },
             ),
-            if (_validationMessage != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _validationMessage!,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.calendar_today),
+              title: const Text('Set start date'),
+              onTap: () {
+                Navigator.pop(context);
+                _selectStartDate();
+              },
+            ),
+            if (!_isAllDay)
+              ListTile(
+                leading: const Icon(Icons.access_time),
+                title: const Text('Set start time'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _selectStartTime();
+                },
               ),
-            ],
+            ListTile(
+              leading: const Icon(Icons.event_available),
+              title: const Text('Set end date'),
+              onTap: () {
+                Navigator.pop(context);
+                _selectEndDate();
+              },
+            ),
+            if (!_isAllDay)
+              ListTile(
+                leading: const Icon(Icons.access_time_filled),
+                title: const Text('Set end time'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _selectEndTime();
+                },
+              ),
+            if (_selectedStartDate != null || _selectedEndDate != null)
+              ListTile(
+                leading: const Icon(Icons.clear),
+                title: const Text('Clear dates'),
+                onTap: () {
+                  setState(() {
+                    _selectedStartDate = null;
+                    _selectedStartTime = null;
+                    _selectedEndDate = null;
+                    _selectedEndTime = null;
+                  });
+                  Navigator.pop(context);
+                },
+              ),
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: _addEvent,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppUtils.primaryColor,
+    );
+  }
+
+  void _showSectionPicker() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        minChildSize: 0.4,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (context, scrollController) => Container(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(8.0),
+                child: Text(
+                  'Select Section',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+              TextField(
+                controller: _sectionController,
+                decoration: InputDecoration(
+                  hintText: 'Create new section',
+                  prefixIcon: const Icon(Icons.add),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.check),
+                    onPressed: () {
+                      if (_sectionController.text.trim().isNotEmpty) {
+                        _createSection(_sectionController.text.trim());
+                        _sectionController.clear();
+                        Navigator.pop(context);
+                      }
+                    },
+                  ),
+                ),
+                onSubmitted: (value) {
+                  if (value.trim().isNotEmpty) {
+                    _createSection(value.trim());
+                    _sectionController.clear();
+                    Navigator.pop(context);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: ListView(
+                  controller: scrollController,
+                  children: _sections.map((section) {
+                    return ListTile(
+                      leading: const Icon(Icons.folder, color: Colors.orange),
+                      title: Text(section),
+                      trailing: _selectedSection == section
+                          ? const Icon(Icons.check, color: Colors.green)
+                          : null,
+                      onTap: () {
+                        setState(() {
+                          _selectedSection = section;
+                        });
+                        Navigator.pop(context);
+                      },
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
           ),
-          child: const Text(
-            'Add Event',
-            style: TextStyle(color: Colors.white),
+        ),
+      ),
+    );
+  }
+
+  void _showRepeatPicker() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.7,
+        minChildSize: 0.5,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (context, scrollController) => Container(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(8.0),
+                child: Text(
+                  'Repeat Event',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  controller: scrollController,
+                  children: [
+                    _buildRepeatOption('None', Icons.block),
+                    _buildRepeatOption('Daily', Icons.today),
+                    _buildRepeatOption('Weekly', Icons.view_week),
+                    _buildRepeatOption('Weekday', Icons.work),
+                    _buildRepeatOption('Weekend', Icons.weekend),
+                    _buildRepeatOption('Monthly', Icons.calendar_month),
+                    _buildRepeatOption('Custom', Icons.tune),
+                    const Divider(),
+                    if (_repeatType != 'None') ...[
+                      ListTile(
+                        leading: const Icon(Icons.event_available, color: Colors.blue),
+                        title: const Text('Repeat until'),
+                        subtitle: Text(_repeatEndDate != null
+                            ? '${_repeatEndDate!.year}/${_repeatEndDate!.month}/${_repeatEndDate!.day}'
+                            : 'Forever'),
+                        trailing: const Icon(Icons.edit),
+                        onTap: _selectRepeatEndDate,
+                      ),
+                    ],
+                    if (_repeatType == 'Weekly') ...[
+                      const Padding(
+                        padding: EdgeInsets.all(16.0),
+                        child: Text('Select days of the week:', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                      _buildWeekDaySelector(),
+                    ],
+                    if (_repeatType == 'Custom') ...[
+                      Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Row(
+                          children: [
+                            const Text('Every ', style: TextStyle(fontSize: 16)),
+                            SizedBox(
+                              width: 60,
+                              child: TextField(
+                                keyboardType: TextInputType.number,
+                                textAlign: TextAlign.center,
+                                decoration: const InputDecoration(
+                                  border: OutlineInputBorder(),
+                                  contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                ),
+                                controller: TextEditingController(text: _customInterval.toString()),
+                                onChanged: (value) {
+                                  final parsed = int.tryParse(value);
+                                  if (parsed != null && parsed > 0) {
+                                    setState(() {
+                                      _customInterval = parsed;
+                                    });
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            DropdownButton<String>(
+                              value: _customUnit,
+                              items: const [
+                                DropdownMenuItem(value: 'day', child: Text('day(s)')),
+                                DropdownMenuItem(value: 'week', child: Text('week(s)')),
+                                DropdownMenuItem(value: 'month', child: Text('month(s)')),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() {
+                                    _customUnit = value;
+                                  });
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                  child: const Text('Done', style: TextStyle(color: Colors.white)),
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _buildRepeatOption(String type, IconData icon) {
+    return ListTile(
+      leading: Icon(icon, color: Colors.purple),
+      title: Text(type),
+      trailing: _repeatType == type
+          ? const Icon(Icons.check, color: Colors.green)
+          : null,
+      onTap: () {
+        setState(() {
+          _repeatType = type;
+          // Auto-select appropriate days for Weekday/Weekend
+          if (type == 'Weekday') {
+            _selectedWeekDays = {1, 2, 3, 4, 5}; // Mon-Fri
+          } else if (type == 'Weekend') {
+            _selectedWeekDays = {6, 7}; // Sat-Sun
+          } else if (type == 'Weekly' && _selectedStartDate != null) {
+            // Auto-select the day of week for the start date
+            _selectedWeekDays = {_selectedStartDate!.weekday};
+          }
+        });
+      },
+    );
+  }
+
+  Widget _buildWeekDaySelector() {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: List.generate(7, (index) {
+          final dayNum = index + 1;
+          return FilterChip(
+            label: Text(days[index]),
+            selected: _selectedWeekDays.contains(dayNum),
+            onSelected: (selected) {
+              setState(() {
+                if (selected) {
+                  _selectedWeekDays.add(dayNum);
+                } else {
+                  _selectedWeekDays.remove(dayNum);
+                }
+              });
+            },
+            selectedColor: Colors.purple.withValues(alpha: 0.3),
+          );
+        }),
+      ),
+    );
+  }
+
+  Future<void> _selectRepeatEndDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _repeatEndDate ?? DateTime.now().add(const Duration(days: 30)),
+      firstDate: _selectedStartDate ?? DateTime.now(),
+      lastDate: DateTime(DateTime.now().year + 10),
+    );
+    if (date != null && mounted) {
+      setState(() {
+        _repeatEndDate = date;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 600),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Title bar
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Add Event',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            // Content
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Title input
+                    TextField(
+                      controller: _titleController,
+                      autofocus: true,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      decoration: const InputDecoration(
+                        hintText: 'Event name',
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      onChanged: (_) {
+                        if (_validationMessage != null) {
+                          setState(() => _validationMessage = null);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    // Description input
+                    TextField(
+                      controller: _descriptionController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Description',
+                        hintText: 'Add extra details (optional)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    if (_validationMessage != null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.error_outline, color: Colors.red, size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _validationMessage!,
+                                style: const TextStyle(color: Colors.red),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            // Bottom action bar
+            _buildBottomActionBar(),
+            // Save button
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: ElevatedButton(
+                onPressed: _addEvent,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  'Add Event',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 20, color: color),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: color,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

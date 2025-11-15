@@ -38,7 +38,22 @@ class NotificationService {
         initSettings,
         onDidReceiveNotificationResponse: _onNotificationTap,
       );
-      _initialized = true;
+
+      // Request permissions for Android 13+ - This will show the permission dialog
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final androidImplementation = _notifications
+            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+
+        if (androidImplementation != null) {
+          // Request notification permission - this will show the system dialog
+          final granted = await androidImplementation.requestNotificationsPermission();
+          debugPrint('Notification permission granted: $granted');
+
+          // Also request exact alarm permission for scheduled notifications
+          final exactAlarmGranted = await androidImplementation.requestExactAlarmsPermission();
+          debugPrint('Exact alarm permission granted: $exactAlarmGranted');
+        }
+      }
 
       // Request permissions for iOS
       if (defaultTargetPlatform == TargetPlatform.iOS) {
@@ -47,12 +62,8 @@ class NotificationService {
             ?.requestPermissions(alert: true, badge: true, sound: true);
       }
 
-      // Request permissions for Android 13+
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        await _notifications
-            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-            ?.requestNotificationsPermission();
-      }
+      _initialized = true;
+      debugPrint('Notification service initialized successfully');
     } catch (e) {
       debugPrint('Error initializing notifications: $e');
     }

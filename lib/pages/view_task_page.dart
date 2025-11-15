@@ -14,6 +14,7 @@ import '../widgets/bottom_navigation_bar.dart';
 import '../utils/app_utils.dart';
 import '../utils/undo_snackbar.dart';
 import '../services/auth_service.dart';
+import '../services/notification_service.dart';
 import 'record_page.dart';
 import 'view_event_page.dart';
 import 'input_page.dart';
@@ -66,7 +67,17 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadUserEmail();
       _initializeData();
+      _requestNotificationPermissions();
     });
+  }
+
+  /// Request notification permissions when app starts
+  Future<void> _requestNotificationPermissions() async {
+    try {
+      await NotificationService().initialize();
+    } catch (e) {
+      debugPrint('Error requesting notification permissions: $e');
+    }
   }
 
   Future<void> _loadUserEmail() async {
@@ -220,6 +231,19 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     final insertedId = await TaskDao.insert(task);
     final storedTask = task.copyWith(id: insertedId);
     final clones = await TaskDao.syncRecurrence(storedTask);
+
+    // Schedule notification if enabled
+    if (storedTask.notificationTime != null && storedTask.deadline != null) {
+      await _scheduleTaskNotification(storedTask);
+    }
+
+    // Schedule notifications for recurring task clones
+    for (final clone in clones) {
+      if (clone.notificationTime != null && clone.deadline != null) {
+        await _scheduleTaskNotification(clone);
+      }
+    }
+
     if (!mounted) return;
     setState(() {
       _ensureListExists(storedTask.listName);
@@ -238,6 +262,25 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     }
     await TaskDao.update(task);
     final clones = await TaskDao.syncRecurrence(task);
+
+    // Cancel old notification and schedule new one if enabled
+    if (task.id != null) {
+      await NotificationService().cancelNotification(task.id!);
+    }
+    if (task.notificationTime != null && task.deadline != null) {
+      await _scheduleTaskNotification(task);
+    }
+
+    // Schedule notifications for recurring task clones
+    for (final clone in clones) {
+      if (clone.id != null) {
+        await NotificationService().cancelNotification(clone.id!);
+      }
+      if (clone.notificationTime != null && clone.deadline != null) {
+        await _scheduleTaskNotification(clone);
+      }
+    }
+
     if (!mounted) return;
     setState(() {
       _ensureListExists(task.listName);
@@ -269,6 +312,19 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     final insertedId = await EventDao.insert(event);
     final storedEvent = event.copyWith(id: insertedId);
     final clones = await EventDao.syncRecurrence(storedEvent);
+
+    // Schedule notification if enabled
+    if (storedEvent.notificationEnabled && storedEvent.startTime != null) {
+      await _scheduleEventNotification(storedEvent);
+    }
+
+    // Schedule notifications for recurring event clones
+    for (final clone in clones) {
+      if (clone.notificationEnabled && clone.startTime != null) {
+        await _scheduleEventNotification(clone);
+      }
+    }
+
     if (!mounted) return;
     setState(() {
       _ensureListExists(storedEvent.listName);
@@ -287,6 +343,25 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     }
     await EventDao.update(event);
     final clones = await EventDao.syncRecurrence(event);
+
+    // Cancel old notification and schedule new one if enabled
+    if (event.id != null) {
+      await NotificationService().cancelNotification(event.id!);
+    }
+    if (event.notificationEnabled && event.startTime != null) {
+      await _scheduleEventNotification(event);
+    }
+
+    // Schedule notifications for recurring event clones
+    for (final clone in clones) {
+      if (clone.id != null) {
+        await NotificationService().cancelNotification(clone.id!);
+      }
+      if (clone.notificationEnabled && clone.startTime != null) {
+        await _scheduleEventNotification(clone);
+      }
+    }
+
     if (!mounted) return;
     setState(() {
       _ensureListExists(event.listName);
@@ -1627,6 +1702,42 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           });
         },
       ),
+    );
+  }
+
+  /// Helper method to schedule task notifications
+  Future<void> _scheduleTaskNotification(Task task) async {
+    if (task.id == null || task.notificationTime == null) return;
+
+    final notificationTime = task.notificationTime!;
+    // Only schedule if notification time is in the future
+    if (notificationTime.isBefore(DateTime.now())) return;
+
+    await NotificationService().scheduleTaskNotification(
+      id: task.id!,
+      title: 'Task Reminder: ${task.title}',
+      body: task.deadline != null
+          ? 'Deadline: ${AppUtils.formatDateTime(task.deadline!)}'
+          : 'Task scheduled',
+      scheduledDate: notificationTime,
+    );
+  }
+
+  /// Helper method to schedule event notifications
+  Future<void> _scheduleEventNotification(Event event) async {
+    if (event.id == null || !event.notificationEnabled || event.startTime == null) return;
+
+    // Schedule notification 15 minutes before event start
+    final notificationTime = event.startTime!.subtract(const Duration(minutes: 15));
+
+    // Only schedule if notification time is in the future
+    if (notificationTime.isBefore(DateTime.now())) return;
+
+    await NotificationService().scheduleEventNotification(
+      id: event.id!,
+      title: 'Event Reminder: ${event.title}',
+      body: 'Starting at ${AppUtils.formatDateTime(event.startTime!)}',
+      scheduledDate: notificationTime,
     );
   }
 }

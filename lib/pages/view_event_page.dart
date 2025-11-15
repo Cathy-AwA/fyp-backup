@@ -5,6 +5,7 @@ import '../widgets/add_event_dialog.dart';
 import '../widgets/edit_event_dialog.dart';
 import '../widgets/bottom_navigation_bar.dart';
 import '../utils/app_utils.dart';
+import '../data/event_dao.dart';
 
 class ViewEventPage extends StatefulWidget {
   final List<Event> events;
@@ -52,6 +53,16 @@ class _ViewEventPageState extends State<ViewEventPage> {
     if (oldWidget.sections != widget.sections) {
       _availableSections = [...widget.sections];
     }
+  }
+
+  /// Reload all events for the current list from the database
+  /// This ensures we see all recurring event instances
+  Future<void> _reloadEvents() async {
+    final allEvents = await EventDao.getByList(widget.currentListName);
+    if (!mounted) return;
+    setState(() {
+      _localEvents = allEvents;
+    });
   }
 
   List<Event> _getEventsForDay(DateTime day) {
@@ -183,22 +194,19 @@ class _ViewEventPageState extends State<ViewEventPage> {
           _registerSection(section);
           setState(() {});
         },
-        onEventUpdated: (updatedEvent) {
-          // Update event in local list
-          final index = _localEvents.indexWhere((e) => e.id == event.id);
-          if (index != -1) {
-            final eventWithId = updatedEvent.copyWith(
-              id: event.id,
-              createdAt: event.createdAt,
-            );
-            setState(() {
-              _localEvents[index] = eventWithId;
-            });
-            // Notify parent if callback is provided
-            if (widget.onEventUpdated != null) {
-              widget.onEventUpdated!(eventWithId);
-            }
+        onEventUpdated: (updatedEvent) async {
+          final eventWithId = updatedEvent.copyWith(
+            id: event.id,
+            createdAt: event.createdAt,
+          );
+
+          // Notify parent to update event in database and regenerate recurring events
+          if (widget.onEventUpdated != null) {
+            widget.onEventUpdated!(eventWithId);
           }
+
+          // Reload all events to include the regenerated recurring instances
+          await _reloadEvents();
         },
       ),
     );
@@ -215,11 +223,12 @@ class _ViewEventPageState extends State<ViewEventPage> {
           _registerSection(section);
           setState(() {});
         },
-        onEventAdded: (event) {
+        onEventAdded: (event) async {
+          // Notify parent to save event to database and generate recurring events
           widget.onEventAdded(event);
-          setState(() {
-            _localEvents.add(event);
-          });
+
+          // Reload all events to include the generated recurring instances
+          await _reloadEvents();
         },
       ),
     );
