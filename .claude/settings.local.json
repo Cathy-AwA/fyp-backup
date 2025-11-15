@@ -23,7 +23,9 @@
       "Bash(powershell -Command \"Start-Sleep -Seconds 25\")",
       "Bash(git log:*)",
       "Bash(powershell:*)",
-      "Bash(flutter clean:*)"
+      "Bash(flutter clean:*)",
+      "Bash(powershall -Command \"Start-Sleep -Seconds 25\")",
+      "Bash(timeout /t 1)"
     ],
     "deny": [],
     "ask": []

@@ -6,7 +6,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 class DatabaseService {
   static const _dbName = 'fyp_app.db';
-  static const _dbVersion = 3; // Incremented for time tracking migration
+  static const _dbVersion = 4; // Incremented for task/event repeat support
 
   static Database? _db;
 
@@ -52,7 +52,14 @@ class DatabaseService {
               estimated_time_minutes INTEGER,
               actual_time_minutes INTEGER,
               parent_task_id INTEGER,
-              FOREIGN KEY (parent_task_id) REFERENCES tasks(id) ON DELETE CASCADE
+              repeat_type TEXT,
+              repeat_end_date TEXT,
+              repeat_interval INTEGER,
+              repeat_unit TEXT,
+              repeat_days_of_week TEXT,
+              repeat_parent_task_id INTEGER,
+              FOREIGN KEY (parent_task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+              FOREIGN KEY (repeat_parent_task_id) REFERENCES tasks(id) ON DELETE CASCADE
             )
           ''');
 
@@ -128,6 +135,16 @@ class DatabaseService {
             await db.execute('ALTER TABLE tasks ADD COLUMN actual_time_minutes INTEGER');
             // Note: manual_time_minutes is kept for backward compatibility during migration
             // The fromMap method in Task model handles migrating old data to estimatedTimeMinutes
+          }
+
+          // Migration from version 3 to 4: Add repeat columns to tasks table
+          if (oldV < 4) {
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_type TEXT');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_end_date TEXT');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_interval INTEGER');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_unit TEXT');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_days_of_week TEXT');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_parent_task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE');
           }
         },
         onConfigure: (db) async {

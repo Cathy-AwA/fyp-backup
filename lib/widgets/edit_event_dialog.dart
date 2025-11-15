@@ -261,6 +261,17 @@ class _EditEventDialogState extends State<EditEventDialog> {
       return;
     }
 
+    if (_repeatType != 'None') {
+      if (_repeatEndDate == null) {
+        setState(() => _validationMessage = 'Please pick an end date for the repeat pattern.');
+        return;
+      }
+      if (_repeatType == 'Weekly' && _selectedWeekDays.isEmpty) {
+        setState(() => _validationMessage = 'Select at least one weekday.');
+        return;
+      }
+    }
+
     final updatedEvent = Event(
       title: _titleController.text.trim(),
       description: _descriptionController.text.trim().isEmpty

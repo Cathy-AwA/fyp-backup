@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 import '../models/event.dart';
+import '../utils/repeat_utils.dart';
 import 'database_service.dart';
 
 class EventDao {
@@ -125,5 +126,61 @@ class EventDao {
   static Future<int> clearAll() async {
     final db = await DatabaseService.instance();
     return db.delete(table);
+  }
+
+  /// Rebuilds the repeated child events for a parent event based on its repeat rule.
+  ///
+  /// Returns the newly created child events so callers can update in-memory caches.
+  static Future<List<Event>> syncRecurrence(Event parent) async {
+    if (parent.id == null) return [];
+    final db = await DatabaseService.instance();
+
+    await db.delete(
+      table,
+      where: 'parent_event_id = ?',
+      whereArgs: [parent.id],
+    );
+
+    if (parent.repeatType == null ||
+        parent.repeatType == 'None' ||
+        parent.repeatEndDate == null ||
+        parent.startTime == null ||
+        parent.endTime == null) {
+      return [];
+    }
+
+    final anchors = RepeatUtils.generateOccurrences(
+      start: parent.startTime!,
+      repeatType: parent.repeatType,
+      repeatEndDate: parent.repeatEndDate,
+      repeatInterval: parent.repeatInterval,
+      repeatUnit: parent.repeatUnit,
+      repeatDaysOfWeek: parent.repeatDaysOfWeek,
+    );
+
+    if (anchors.length <= 1) {
+      return [];
+    }
+
+    final duration = parent.endTime!.difference(parent.startTime!);
+    final clones = <Event>[];
+
+    for (final start in anchors.skip(1)) {
+      final clone = parent.copyWith(
+        id: null,
+        startTime: start,
+        endTime: start.add(duration),
+        repeatType: null,
+        repeatEndDate: null,
+        repeatInterval: null,
+        repeatUnit: null,
+        repeatDaysOfWeek: null,
+        parentEventId: parent.id,
+      );
+      final cloneId = await db.insert(table, clone.toMap());
+      clones.add(clone.copyWith(id: cloneId));
+    }
+
+    return clones;
   }
 }

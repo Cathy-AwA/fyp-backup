@@ -31,6 +31,11 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
   late List<String> _sections;
   String? _validationMessage;
   int? _estimatedTimeMinutes; // For time estimation
+  String _repeatType = 'None';
+  DateTime? _repeatEndDate;
+  int _customRepeatInterval = 1;
+  String _customRepeatUnit = 'day';
+  Set<int> _selectedWeekDays = {};
 
   final Map<String, Color> _priorityColors = {
     'P1': Colors.red,
@@ -54,6 +59,11 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
       'not specific',
       ...widget.availableSections.where((s) => s != 'not specific')
     ];
+    _repeatType = widget.task.repeatType ?? 'None';
+    _repeatEndDate = widget.task.repeatEndDate;
+    _customRepeatInterval = widget.task.repeatInterval ?? 1;
+    _customRepeatUnit = widget.task.repeatUnit ?? 'day';
+    _selectedWeekDays = Set<int>.from(widget.task.repeatDaysOfWeek ?? []);
   }
 
   @override
@@ -143,6 +153,19 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
       return;
     }
 
+    final isRepeating = _repeatType != 'None';
+    if (isRepeating && _selectedDeadline == null) {
+      setState(() => _validationMessage = 'Set a deadline before configuring repeats.');
+      return;
+    }
+    if (isRepeating && _repeatEndDate == null) {
+      setState(() => _validationMessage = 'Please pick a repeat end date.');
+      return;
+    }
+    if (_repeatType == 'Weekly' && isRepeating && _selectedWeekDays.isEmpty) {
+      _selectedWeekDays = {_selectedDeadline!.weekday};
+    }
+
     final updatedTask = Task(
       title: _titleController.text.trim(),
       description: _descriptionController.text.trim().isEmpty
@@ -159,6 +182,12 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
       completedAt: widget.task.completedAt,
       estimatedTimeMinutes: _estimatedTimeMinutes,
       actualTimeMinutes: widget.task.actualTimeMinutes,
+      repeatType: isRepeating ? _repeatType : null,
+      repeatEndDate: isRepeating ? _repeatEndDate : null,
+      repeatInterval: isRepeating && _repeatType == 'Custom' ? _customRepeatInterval : null,
+      repeatUnit: isRepeating && _repeatType == 'Custom' ? _customRepeatUnit : null,
+      repeatDaysOfWeek:
+          isRepeating && _repeatType == 'Weekly' ? _sortedSelectedWeekDays() : null,
     );
 
     widget.onTaskUpdated(updatedTask);
@@ -188,6 +217,13 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
           ),
           const SizedBox(width: 4),
           _ActionButton(
+            icon: Icons.repeat,
+            label: _getRepeatLabel(),
+            color: _repeatType != 'None' ? Colors.purple : Colors.grey,
+            onTap: _showRepeatPicker,
+          ),
+          const SizedBox(width: 4),
+          _ActionButton(
             icon: Icons.flag,
             label: _getPriorityLabel(),
             color: _selectedPriority != null
@@ -214,12 +250,219 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
     return 'Date';
   }
 
+  String _getRepeatLabel() {
+    if (_repeatType == 'None') return 'Repeat';
+    if (_repeatType == 'Custom') {
+      final suffix = _customRepeatInterval > 1 ? 's' : '';
+      return 'Every $_customRepeatInterval $_customRepeatUnit$suffix';
+    }
+    return _repeatType;
+  }
+
   String _getPriorityLabel() {
     return _selectedPriority ?? 'Priority';
   }
 
   String _getSectionLabel() {
     return _selectedSection;
+  }
+
+  List<int> _sortedSelectedWeekDays() {
+    final days = _selectedWeekDays.toList();
+    days.sort();
+    return days;
+  }
+
+  void _showRepeatPicker() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.7,
+        minChildSize: 0.5,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (context, scrollController) => Container(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(8.0),
+                child: Text(
+                  'Repeat Task',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  controller: scrollController,
+                  children: [
+                    _buildRepeatOption('None', Icons.block),
+                    _buildRepeatOption('Daily', Icons.today),
+                    _buildRepeatOption('Weekly', Icons.view_week),
+                    _buildRepeatOption('Weekday', Icons.work),
+                    _buildRepeatOption('Weekend', Icons.weekend),
+                    _buildRepeatOption('Monthly', Icons.calendar_month),
+                    _buildRepeatOption('Custom', Icons.tune),
+                    const Divider(),
+                    if (_repeatType != 'None')
+                      ListTile(
+                        leading: const Icon(Icons.event_available, color: Colors.blue),
+                        title: const Text('Repeat until'),
+                        subtitle: Text(
+                          _repeatEndDate != null
+                              ? '${_repeatEndDate!.year}/${_repeatEndDate!.month}/${_repeatEndDate!.day}'
+                              : 'Forever',
+                        ),
+                        trailing: const Icon(Icons.edit),
+                        onTap: _selectRepeatEndDate,
+                      ),
+                    if (_repeatType == 'Weekly') ...[
+                      const Padding(
+                        padding: EdgeInsets.all(16.0),
+                        child: Text(
+                          'Select days of the week:',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      _buildWeekDaySelector(),
+                    ],
+                    if (_repeatType == 'Custom') ...[
+                      Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Row(
+                          children: [
+                            const Text('Every ', style: TextStyle(fontSize: 16)),
+                            SizedBox(
+                              width: 60,
+                              child: TextField(
+                                keyboardType: TextInputType.number,
+                                textAlign: TextAlign.center,
+                                decoration: const InputDecoration(
+                                  border: OutlineInputBorder(),
+                                  contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                ),
+                                controller: TextEditingController(text: _customRepeatInterval.toString()),
+                                onChanged: (value) {
+                                  final parsed = int.tryParse(value);
+                                  if (parsed != null && parsed > 0) {
+                                    setState(() {
+                                      _customRepeatInterval = parsed;
+                                    });
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            DropdownButton<String>(
+                              value: _customRepeatUnit,
+                              items: const [
+                                DropdownMenuItem(value: 'day', child: Text('day(s)')),
+                                DropdownMenuItem(value: 'week', child: Text('week(s)')),
+                                DropdownMenuItem(value: 'month', child: Text('month(s)')),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() {
+                                    _customRepeatUnit = value;
+                                  });
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                  child: const Text('Done', style: TextStyle(color: Colors.white)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRepeatOption(String type, IconData icon) {
+    return ListTile(
+      leading: Icon(icon, color: Colors.purple),
+      title: Text(type),
+      trailing: _repeatType == type ? const Icon(Icons.check, color: Colors.green) : null,
+      onTap: () {
+        setState(() {
+          _repeatType = type;
+          if (type == 'None') {
+            _repeatEndDate = null;
+          } else if (type == 'Weekday') {
+            _selectedWeekDays = {1, 2, 3, 4, 5};
+          } else if (type == 'Weekend') {
+            _selectedWeekDays = {6, 7};
+          } else if (type == 'Weekly') {
+            final reference = _selectedDeadline ?? DateTime.now();
+            _selectedWeekDays = {reference.weekday};
+          }
+        });
+      },
+    );
+  }
+
+  Widget _buildWeekDaySelector() {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: List.generate(7, (index) {
+          final dayNum = index + 1;
+          return FilterChip(
+            label: Text(days[index]),
+            selected: _selectedWeekDays.contains(dayNum),
+            onSelected: (selected) {
+              setState(() {
+                if (selected) {
+                  _selectedWeekDays.add(dayNum);
+                } else {
+                  _selectedWeekDays.remove(dayNum);
+                }
+              });
+            },
+            selectedColor: Colors.purple.withValues(alpha: 0.3),
+          );
+        }),
+      ),
+    );
+  }
+
+  Future<void> _selectRepeatEndDate() async {
+    final reference = _selectedDeadline ?? DateTime.now();
+    final firstDate = DateTime(reference.year, reference.month, reference.day);
+    final preferredInitial = _repeatEndDate ?? firstDate.add(const Duration(days: 7));
+    final initialDate = preferredInitial.isBefore(firstDate) ? firstDate : preferredInitial;
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: DateTime(DateTime.now().year + 10),
+    );
+    if (date != null && mounted) {
+      setState(() {
+        _repeatEndDate = DateTime(date.year, date.month, date.day);
+      });
+    }
   }
 
   void _showDateTimePicker() {

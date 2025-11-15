@@ -9,6 +9,7 @@ import '../widgets/add_task_dialog.dart';
 import '../widgets/edit_task_dialog.dart';
 import '../widgets/edit_event_dialog.dart';
 import '../widgets/move_to_dialog.dart';
+import '../widgets/section_selector_dialog.dart';
 import '../widgets/bottom_navigation_bar.dart';
 import '../utils/app_utils.dart';
 import '../services/auth_service.dart';
@@ -55,6 +56,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
   static const List<String> _sortOptions = ['Priority', 'Deadline'];
   String _sortBy = 'Priority';
+  SectionSortOrder _sectionSortOrder = SectionSortOrder.createdTime;
 
   @override
   void initState() {
@@ -194,6 +196,16 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     }
   }
 
+  void _removeRecurringTaskChildren(int parentId) {
+    _tasks.removeWhere((task) => task.repeatParentTaskId == parentId);
+    _completedTasks.removeWhere((task) => task.repeatParentTaskId == parentId);
+  }
+
+  void _removeRecurringEventChildren(int parentId) {
+    _events.removeWhere((event) => event.parentEventId == parentId);
+    _completedEvents.removeWhere((event) => event.parentEventId == parentId);
+  }
+
   // Format duration in minutes to a readable string
   String _formatDuration(int? minutes) {
     if (minutes == null) return 'N/A';
@@ -205,12 +217,16 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
   Future<void> _addTask(Task task) async {
     final insertedId = await TaskDao.insert(task);
-    if (!mounted) return;
     final storedTask = task.copyWith(id: insertedId);
+    final clones = await TaskDao.syncRecurrence(storedTask);
+    if (!mounted) return;
     setState(() {
       _ensureListExists(storedTask.listName);
       _ensureSectionExists(storedTask.section, listName: storedTask.listName);
       _cacheTask(storedTask);
+      for (final clone in clones) {
+        _cacheTask(clone);
+      }
     });
   }
 
@@ -220,17 +236,27 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       return;
     }
     await TaskDao.update(task);
+    final clones = await TaskDao.syncRecurrence(task);
     if (!mounted) return;
     setState(() {
       _ensureListExists(task.listName);
       _ensureSectionExists(task.section, listName: task.listName);
+      if (task.id != null) {
+        _removeRecurringTaskChildren(task.id!);
+      }
       _cacheTask(task);
+      for (final clone in clones) {
+        _cacheTask(clone);
+      }
     });
   }
 
   Future<void> _deleteTaskEntry(Task task) async {
     if (!mounted) return;
     setState(() {
+      if (task.id != null) {
+        _removeRecurringTaskChildren(task.id!);
+      }
       _removeTask(task);
     });
     if (task.id != null) {
@@ -240,12 +266,16 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
   Future<void> _addEvent(Event event) async {
     final insertedId = await EventDao.insert(event);
-    if (!mounted) return;
     final storedEvent = event.copyWith(id: insertedId);
+    final clones = await EventDao.syncRecurrence(storedEvent);
+    if (!mounted) return;
     setState(() {
       _ensureListExists(storedEvent.listName);
       _ensureSectionExists(storedEvent.section, listName: storedEvent.listName);
       _cacheEvent(storedEvent);
+      for (final clone in clones) {
+        _cacheEvent(clone);
+      }
     });
   }
 
@@ -255,17 +285,27 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       return;
     }
     await EventDao.update(event);
+    final clones = await EventDao.syncRecurrence(event);
     if (!mounted) return;
     setState(() {
       _ensureListExists(event.listName);
       _ensureSectionExists(event.section, listName: event.listName);
+      if (event.id != null) {
+        _removeRecurringEventChildren(event.id!);
+      }
       _cacheEvent(event);
+      for (final clone in clones) {
+        _cacheEvent(clone);
+      }
     });
   }
 
   Future<void> _deleteEventEntry(Event event) async {
     if (!mounted) return;
     setState(() {
+      if (event.id != null) {
+        _removeRecurringEventChildren(event.id!);
+      }
       _removeEvent(event);
     });
     if (event.id != null) {
@@ -929,38 +969,34 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                 const SizedBox(width: 12),
                 OutlinedButton.icon(
                   onPressed: _promptAddSection,
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(Icons.add, size: 18),
                   label: const Text('Add section'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
                 ),
+                if (orderedSections.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: _selectedSections.isEmpty
+                        ? 'Filter sections'
+                        : '${_selectedSections.length} section(s) filtered',
+                    child: SectionSelectorDropdown(
+                      sections: _sections,
+                      selectedSections: _selectedSections,
+                      initialSortOrder: _sectionSortOrder,
+                      onApply: (selectedSections, sortOrder) {
+                        setState(() {
+                          _selectedSections.clear();
+                          _selectedSections.addAll(selectedSections);
+                          _sectionSortOrder = sortOrder;
+                        });
+                      },
+                    ),
+                  ),
+                ],
               ],
             ),
-            if (orderedSections.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: orderedSections
-                    .map(
-                      (section) => FilterChip(
-                          key: ValueKey('chip_$section'),
-                          label: Text(section),
-                          selected: _selectedSections.contains(section),
-                          selectedColor: const Color.fromARGB(255, 67, 195, 144)
-                              .withValues(alpha: 0.2),
-                          onSelected: (isSelected) {
-                            setState(() {
-                              if (isSelected) {
-                                _selectedSections.add(section);
-                              } else {
-                                _selectedSections.remove(section);
-                              }
-                            });
-                          },
-                        ),
-                    )
-                    .toList(),
-              ),
-            ],
             const SizedBox(height: 12),
             Expanded(
               child: sectionsWithTasks.isEmpty && visibleEvents.isEmpty
