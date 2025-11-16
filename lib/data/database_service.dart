@@ -121,30 +121,30 @@ class DatabaseService {
         onUpgrade: (db, oldV, newV) async {
           // Migration from version 1 to 2: Add repeat fields to events table
           if (oldV < 2) {
-            await db.execute('ALTER TABLE events ADD COLUMN repeat_type TEXT');
-            await db.execute('ALTER TABLE events ADD COLUMN repeat_end_date TEXT');
-            await db.execute('ALTER TABLE events ADD COLUMN repeat_interval INTEGER');
-            await db.execute('ALTER TABLE events ADD COLUMN repeat_unit TEXT');
-            await db.execute('ALTER TABLE events ADD COLUMN repeat_days_of_week TEXT');
-            await db.execute('ALTER TABLE events ADD COLUMN parent_event_id INTEGER REFERENCES events(id) ON DELETE CASCADE');
+            await _addColumnIfNotExists(db, 'events', 'repeat_type', 'TEXT');
+            await _addColumnIfNotExists(db, 'events', 'repeat_end_date', 'TEXT');
+            await _addColumnIfNotExists(db, 'events', 'repeat_interval', 'INTEGER');
+            await _addColumnIfNotExists(db, 'events', 'repeat_unit', 'TEXT');
+            await _addColumnIfNotExists(db, 'events', 'repeat_days_of_week', 'TEXT');
+            await _addColumnIfNotExists(db, 'events', 'parent_event_id', 'INTEGER REFERENCES events(id) ON DELETE CASCADE');
           }
 
           // Migration from version 2 to 3: Add time tracking columns to tasks table
           if (oldV < 3) {
-            await db.execute('ALTER TABLE tasks ADD COLUMN estimated_time_minutes INTEGER');
-            await db.execute('ALTER TABLE tasks ADD COLUMN actual_time_minutes INTEGER');
+            await _addColumnIfNotExists(db, 'tasks', 'estimated_time_minutes', 'INTEGER');
+            await _addColumnIfNotExists(db, 'tasks', 'actual_time_minutes', 'INTEGER');
             // Note: manual_time_minutes is kept for backward compatibility during migration
             // The fromMap method in Task model handles migrating old data to estimatedTimeMinutes
           }
 
           // Migration from version 3 to 4: Add repeat columns to tasks table
           if (oldV < 4) {
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_type TEXT');
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_end_date TEXT');
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_interval INTEGER');
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_unit TEXT');
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_days_of_week TEXT');
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_parent_task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE');
+            await _addColumnIfNotExists(db, 'tasks', 'repeat_type', 'TEXT');
+            await _addColumnIfNotExists(db, 'tasks', 'repeat_end_date', 'TEXT');
+            await _addColumnIfNotExists(db, 'tasks', 'repeat_interval', 'INTEGER');
+            await _addColumnIfNotExists(db, 'tasks', 'repeat_unit', 'TEXT');
+            await _addColumnIfNotExists(db, 'tasks', 'repeat_days_of_week', 'TEXT');
+            await _addColumnIfNotExists(db, 'tasks', 'repeat_parent_task_id', 'INTEGER REFERENCES tasks(id) ON DELETE CASCADE');
           }
         },
         onConfigure: (db) async {
@@ -165,6 +165,30 @@ class DatabaseService {
         (defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.linux ||
             defaultTargetPlatform == TargetPlatform.macOS);
+  }
+
+  /// Helper method to check if a column exists before adding it
+  static Future<void> _addColumnIfNotExists(
+    Database db,
+    String tableName,
+    String columnName,
+    String columnType,
+  ) async {
+    try {
+      // Check if column exists by querying table structure
+      final result = await db.rawQuery('PRAGMA table_info($tableName)');
+      final columnExists = result.any((column) => column['name'] == columnName);
+
+      if (!columnExists) {
+        await db.execute('ALTER TABLE $tableName ADD COLUMN $columnName $columnType');
+        debugPrint('Added column $columnName to $tableName');
+      } else {
+        debugPrint('Column $columnName already exists in $tableName, skipping');
+      }
+    } catch (e) {
+      debugPrint('Error adding column $columnName to $tableName: $e');
+      // Don't rethrow - we want to continue with other migrations
+    }
   }
 
   /// Close the database connection
