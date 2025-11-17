@@ -25,7 +25,8 @@
       "Bash(powershell:*)",
       "Bash(flutter clean:*)",
       "Bash(powershall -Command \"Start-Sleep -Seconds 25\")",
-      "Bash(timeout /t 1)"
+      "Bash(timeout /t 1)",
+      "Bash(nul)"
     ],
     "deny": [],
     "ask": []

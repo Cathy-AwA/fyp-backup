@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'pages/login_page.dart';
 import 'services/auth_service.dart';
@@ -9,10 +8,23 @@ import 'services/notification_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize critical services in background to avoid blocking UI
-  // Services will handle their own initialization when needed
-  DatabaseService.instance().then((_) => debugPrint('Database initialized'));
-  NotificationService().initialize().then((_) => debugPrint('Notifications initialized'));
+  // Initialize critical services with proper error handling
+  try {
+    await DatabaseService.instance();
+    debugPrint('Database initialized successfully');
+  } catch (e, stackTrace) {
+    debugPrint('CRITICAL ERROR - Failed to initialize database: $e');
+    debugPrint('Stack trace: $stackTrace');
+    // Continue running app even if database fails - let UI handle the error
+  }
+
+  try {
+    await NotificationService().initialize();
+    debugPrint('Notifications initialized successfully');
+  } catch (e) {
+    debugPrint('Warning - Failed to initialize notifications: $e');
+    // Non-critical, continue
+  }
 
   runApp(const MyApp());
 }

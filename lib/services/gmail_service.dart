@@ -23,9 +23,7 @@ class GmailService {
       _currentUser = await _googleSignIn.signInSilently();
 
       // If silent sign in fails, prompt user to sign in
-      if (_currentUser == null) {
-        _currentUser = await _googleSignIn.signIn();
-      }
+      _currentUser ??= await _googleSignIn.signIn();
 
       if (_currentUser != null) {
         return _currentUser!.email;

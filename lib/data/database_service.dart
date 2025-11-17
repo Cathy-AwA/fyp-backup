@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 class DatabaseService {
   static const _dbName = 'fyp_app.db';
-  static const _dbVersion = 5; // Incremented for lists table support
+  static const _dbVersion = 6; // Added lists table
 
   static Database? _db;
 
@@ -14,12 +14,20 @@ class DatabaseService {
     if (_db != null) return _db!;
 
     try {
+      debugPrint('=== Database Initialization Started ===');
+
       // Configure database factory based on platform
       if (kIsWeb) {
+        debugPrint('Platform: Web');
         databaseFactory = databaseFactoryFfiWeb;
       } else if (_isDesktop) {
+        debugPrint('Platform: Desktop');
         sqfliteFfiInit();
         databaseFactory = databaseFactoryFfi;
+      } else {
+        // Mobile platforms (Android/iOS) use default sqflite
+        debugPrint('Platform: Mobile (Android/iOS)');
+        databaseFactory = sqflite.databaseFactory;
       }
 
       final String path;
@@ -28,12 +36,15 @@ class DatabaseService {
       } else {
         final base = await getDatabasesPath();
         path = p.join(base, _dbName);
+        debugPrint('Database path: $path');
       }
 
+      debugPrint('Opening database at version $_dbVersion...');
       _db = await openDatabase(
         path,
         version: _dbVersion,
         onCreate: (db, version) async {
+          debugPrint('Creating new database tables...');
           // Tasks table
           await db.execute('''
             CREATE TABLE tasks(
@@ -86,15 +97,6 @@ class DatabaseService {
             )
           ''');
 
-          // Lists table
-          await db.execute('''
-            CREATE TABLE lists(
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              name TEXT NOT NULL UNIQUE,
-              created_at TEXT NOT NULL
-            )
-          ''');
-
           // Waiting Items table
           await db.execute('''
             CREATE TABLE waiting_items(
@@ -126,96 +128,74 @@ class DatabaseService {
               review_date TEXT
             )
           ''');
+
+          // Lists table
+          await db.execute('''
+            CREATE TABLE lists(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL UNIQUE,
+              created_at TEXT NOT NULL
+            )
+          ''');
+          debugPrint('Database tables created successfully');
         },
         onUpgrade: (db, oldV, newV) async {
+          debugPrint('Upgrading database from version $oldV to $newV...');
           // Migration from version 1 to 2: Add repeat fields to events table
           if (oldV < 2) {
-            await _addColumnIfNotExists(db, 'events', 'repeat_type', 'TEXT');
-            await _addColumnIfNotExists(db, 'events', 'repeat_end_date', 'TEXT');
-            await _addColumnIfNotExists(db, 'events', 'repeat_interval', 'INTEGER');
-            await _addColumnIfNotExists(db, 'events', 'repeat_unit', 'TEXT');
-            await _addColumnIfNotExists(db, 'events', 'repeat_days_of_week', 'TEXT');
-            await _addColumnIfNotExists(db, 'events', 'parent_event_id', 'INTEGER REFERENCES events(id) ON DELETE CASCADE');
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_type TEXT');
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_end_date TEXT');
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_interval INTEGER');
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_unit TEXT');
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_days_of_week TEXT');
+            await db.execute('ALTER TABLE events ADD COLUMN parent_event_id INTEGER REFERENCES events(id) ON DELETE CASCADE');
           }
 
           // Migration from version 2 to 3: Add time tracking columns to tasks table
           if (oldV < 3) {
-            await _addColumnIfNotExists(db, 'tasks', 'estimated_time_minutes', 'INTEGER');
-            await _addColumnIfNotExists(db, 'tasks', 'actual_time_minutes', 'INTEGER');
+            await db.execute('ALTER TABLE tasks ADD COLUMN estimated_time_minutes INTEGER');
+            await db.execute('ALTER TABLE tasks ADD COLUMN actual_time_minutes INTEGER');
             // Note: manual_time_minutes is kept for backward compatibility during migration
             // The fromMap method in Task model handles migrating old data to estimatedTimeMinutes
           }
 
           // Migration from version 3 to 4: Add repeat columns to tasks table
           if (oldV < 4) {
-            await _addColumnIfNotExists(db, 'tasks', 'repeat_type', 'TEXT');
-            await _addColumnIfNotExists(db, 'tasks', 'repeat_end_date', 'TEXT');
-            await _addColumnIfNotExists(db, 'tasks', 'repeat_interval', 'INTEGER');
-            await _addColumnIfNotExists(db, 'tasks', 'repeat_unit', 'TEXT');
-            await _addColumnIfNotExists(db, 'tasks', 'repeat_days_of_week', 'TEXT');
-            await _addColumnIfNotExists(db, 'tasks', 'repeat_parent_task_id', 'INTEGER REFERENCES tasks(id) ON DELETE CASCADE');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_type TEXT');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_end_date TEXT');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_interval INTEGER');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_unit TEXT');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_days_of_week TEXT');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_parent_task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE');
           }
 
-          // Migration from version 4 to 5: Add lists table
-          if (oldV < 5) {
-            try {
-              await db.execute('''
-                CREATE TABLE IF NOT EXISTS lists(
-                  id INTEGER PRIMARY KEY AUTOINCREMENT,
-                  name TEXT NOT NULL UNIQUE,
-                  created_at TEXT NOT NULL
-                )
-              ''');
-              debugPrint('Created lists table');
-
-              // Migrate existing list names from tasks and events
-              final existingLists = <String>{};
-
-              // Get unique list names from tasks
-              final taskLists = await db.rawQuery('SELECT DISTINCT list_name FROM tasks');
-              for (final row in taskLists) {
-                final listName = row['list_name'] as String?;
-                if (listName != null && listName.isNotEmpty) {
-                  existingLists.add(listName);
-                }
-              }
-
-              // Get unique list names from events
-              final eventLists = await db.rawQuery('SELECT DISTINCT list_name FROM events');
-              for (final row in eventLists) {
-                final listName = row['list_name'] as String?;
-                if (listName != null && listName.isNotEmpty) {
-                  existingLists.add(listName);
-                }
-              }
-
-              // Insert all existing lists into the new table
-              final now = DateTime.now().toIso8601String();
-              for (final listName in existingLists) {
-                try {
-                  await db.insert('lists', {
-                    'name': listName,
-                    'created_at': now,
-                  });
-                } catch (e) {
-                  debugPrint('Error inserting list "$listName": $e');
-                }
-              }
-              debugPrint('Migrated ${existingLists.length} existing lists');
-            } catch (e) {
-              debugPrint('Error creating lists table: $e');
-            }
+          // Migration from version 5 to 6: Add lists table
+          if (oldV < 6) {
+            await db.execute('''
+              CREATE TABLE IF NOT EXISTS lists(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL
+              )
+            ''');
+            debugPrint('Lists table created during migration');
           }
+          debugPrint('Database upgrade completed successfully');
         },
         onConfigure: (db) async {
+          debugPrint('Configuring database...');
           // Enable foreign keys
           await db.execute('PRAGMA foreign_keys = ON');
+          debugPrint('Foreign keys enabled');
         },
       );
 
+      debugPrint('=== Database Initialization Completed Successfully ===');
       return _db!;
-    } catch (e) {
-      debugPrint('Error initializing database: $e');
+    } catch (e, stackTrace) {
+      debugPrint('=== CRITICAL ERROR: Database Initialization Failed ===');
+      debugPrint('Error: $e');
+      debugPrint('Stack trace: $stackTrace');
       rethrow;
     }
   }
@@ -225,30 +205,6 @@ class DatabaseService {
         (defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.linux ||
             defaultTargetPlatform == TargetPlatform.macOS);
-  }
-
-  /// Helper method to check if a column exists before adding it
-  static Future<void> _addColumnIfNotExists(
-    Database db,
-    String tableName,
-    String columnName,
-    String columnType,
-  ) async {
-    try {
-      // Check if column exists by querying table structure
-      final result = await db.rawQuery('PRAGMA table_info($tableName)');
-      final columnExists = result.any((column) => column['name'] == columnName);
-
-      if (!columnExists) {
-        await db.execute('ALTER TABLE $tableName ADD COLUMN $columnName $columnType');
-        debugPrint('Added column $columnName to $tableName');
-      } else {
-        debugPrint('Column $columnName already exists in $tableName, skipping');
-      }
-    } catch (e) {
-      debugPrint('Error adding column $columnName to $tableName: $e');
-      // Don't rethrow - we want to continue with other migrations
-    }
   }
 
   /// Close the database connection

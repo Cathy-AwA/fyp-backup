@@ -142,10 +142,13 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         }
         _isLoadingData = false;
       });
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('=== ERROR LOADING DATA ===');
+      debugPrint('Error: $e');
+      debugPrint('Stack trace: $stackTrace');
       if (!mounted) return;
       setState(() {
-        _loadError = 'Failed to load saved data';
+        _loadError = 'Failed to load saved data: $e';
         _isLoadingData = false;
       });
     }
