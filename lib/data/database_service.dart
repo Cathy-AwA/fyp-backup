@@ -6,7 +6,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 class DatabaseService {
   static const _dbName = 'fyp_app.db';
-  static const _dbVersion = 4; // Incremented for task/event repeat support
+  static const _dbVersion = 5; // Incremented for lists table support
 
   static Database? _db;
 
@@ -86,6 +86,15 @@ class DatabaseService {
             )
           ''');
 
+          // Lists table
+          await db.execute('''
+            CREATE TABLE lists(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL UNIQUE,
+              created_at TEXT NOT NULL
+            )
+          ''');
+
           // Waiting Items table
           await db.execute('''
             CREATE TABLE waiting_items(
@@ -145,6 +154,57 @@ class DatabaseService {
             await _addColumnIfNotExists(db, 'tasks', 'repeat_unit', 'TEXT');
             await _addColumnIfNotExists(db, 'tasks', 'repeat_days_of_week', 'TEXT');
             await _addColumnIfNotExists(db, 'tasks', 'repeat_parent_task_id', 'INTEGER REFERENCES tasks(id) ON DELETE CASCADE');
+          }
+
+          // Migration from version 4 to 5: Add lists table
+          if (oldV < 5) {
+            try {
+              await db.execute('''
+                CREATE TABLE IF NOT EXISTS lists(
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  name TEXT NOT NULL UNIQUE,
+                  created_at TEXT NOT NULL
+                )
+              ''');
+              debugPrint('Created lists table');
+
+              // Migrate existing list names from tasks and events
+              final existingLists = <String>{};
+
+              // Get unique list names from tasks
+              final taskLists = await db.rawQuery('SELECT DISTINCT list_name FROM tasks');
+              for (final row in taskLists) {
+                final listName = row['list_name'] as String?;
+                if (listName != null && listName.isNotEmpty) {
+                  existingLists.add(listName);
+                }
+              }
+
+              // Get unique list names from events
+              final eventLists = await db.rawQuery('SELECT DISTINCT list_name FROM events');
+              for (final row in eventLists) {
+                final listName = row['list_name'] as String?;
+                if (listName != null && listName.isNotEmpty) {
+                  existingLists.add(listName);
+                }
+              }
+
+              // Insert all existing lists into the new table
+              final now = DateTime.now().toIso8601String();
+              for (final listName in existingLists) {
+                try {
+                  await db.insert('lists', {
+                    'name': listName,
+                    'created_at': now,
+                  });
+                } catch (e) {
+                  debugPrint('Error inserting list "$listName": $e');
+                }
+              }
+              debugPrint('Migrated ${existingLists.length} existing lists');
+            } catch (e) {
+              debugPrint('Error creating lists table: $e');
+            }
           }
         },
         onConfigure: (db) async {

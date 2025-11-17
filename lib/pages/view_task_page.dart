@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../models/task.dart';
 import '../models/event.dart';
+import '../models/list.dart';
 import '../data/task_dao.dart';
 import '../data/event_dao.dart';
+import '../data/list_dao.dart';
 import '../widgets/add_list_dialog.dart';
 import '../widgets/add_section_dialog.dart';
 import '../widgets/add_task_dialog.dart';
@@ -100,10 +102,12 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       final results = await Future.wait([
         TaskDao.getAll(),
         EventDao.getAll(),
+        ListDao.getAll(),
       ]);
 
       final tasks = results[0] as List<Task>;
       final events = results[1] as List<Event>;
+      final lists = results[2] as List<TaskList>;
 
       if (!mounted) return;
       setState(() {
@@ -119,6 +123,15 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         _completedEvents
           ..clear()
           ..addAll(events.where((event) => event.status == 'Completed'));
+
+        // Load lists from database first
+        _lists.clear();
+        for (final list in lists) {
+          _lists.add(list.name);
+          _listSections[list.name] = [];
+        }
+
+        // Then populate sections from tasks and events
         for (final task in tasks) {
           _ensureListExists(task.listName);
           _ensureSectionExists(task.section, listName: task.listName);
@@ -569,6 +582,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           onEventUpdated: (event) {
             _saveEvent(event);
           },
+          onEventDeleted: (event) {
+            setState(() {
+              _removeEvent(event);
+            });
+          },
         ),
       ),
     ).then((result) {
@@ -635,14 +653,35 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     );
   }
 
-  void _confirmDeleteTask(Task task) {
+  Future<void> _confirmDeleteTask(Task task) async {
     // Dismiss any existing undo snackbar when user performs new action
     UndoSnackbar.hide();
+
+    // Show confirmation dialog
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Task'),
+        content: const Text('Are you sure you want to delete this task?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
 
     // Make a deep copy of the task for undo
     final taskCopy = task.copyWith();
 
-    // Delete immediately without confirmation dialog
+    // Delete after confirmation
     _deleteTaskEntry(task).then((_) {
       if (!mounted) return;
 
@@ -1217,6 +1256,17 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       }
     });
 
+    // Save new list to database
+    if (listWasCreated) {
+      try {
+        final taskList = TaskList(name: trimmed);
+        await ListDao.insert(taskList);
+      } catch (e) {
+        debugPrint('Error saving list to database: $e');
+      }
+    }
+
+    if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger
       ..hideCurrentSnackBar()
@@ -1576,14 +1626,35 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     );
   }
 
-  void _confirmDeleteEvent(Event event) {
+  Future<void> _confirmDeleteEvent(Event event) async {
     // Dismiss any existing undo snackbar when user performs new action
     UndoSnackbar.hide();
+
+    // Show confirmation dialog
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Event'),
+        content: const Text('Are you sure you want to delete this event?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
 
     // Make a deep copy of the event for undo
     final eventCopy = event.copyWith();
 
-    // Delete immediately without confirmation dialog
+    // Delete after confirmation
     _deleteEventEntry(event).then((_) {
       if (!mounted) return;
 

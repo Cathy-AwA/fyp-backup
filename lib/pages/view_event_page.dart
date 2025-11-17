@@ -5,6 +5,7 @@ import '../widgets/add_event_dialog.dart';
 import '../widgets/edit_event_dialog.dart';
 import '../widgets/bottom_navigation_bar.dart';
 import '../utils/app_utils.dart';
+import '../utils/undo_snackbar.dart';
 import '../data/event_dao.dart';
 
 class ViewEventPage extends StatefulWidget {
@@ -14,6 +15,7 @@ class ViewEventPage extends StatefulWidget {
   final ValueChanged<String> onSectionCreated;
   final Function(Event) onEventAdded;
   final Function(Event)? onEventUpdated;
+  final Function(Event)? onEventDeleted;
 
   const ViewEventPage({
     super.key,
@@ -23,6 +25,7 @@ class ViewEventPage extends StatefulWidget {
     required this.onSectionCreated,
     required this.onEventAdded,
     this.onEventUpdated,
+    this.onEventDeleted,
   });
 
   @override
@@ -212,6 +215,70 @@ class _ViewEventPageState extends State<ViewEventPage> {
     );
   }
 
+  Future<void> _confirmDeleteEvent(Event event) async {
+    // Dismiss any existing undo snackbar when user performs new action
+    UndoSnackbar.hide();
+
+    // Show confirmation dialog
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Event'),
+        content: const Text('Are you sure you want to delete this event?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    // Make a deep copy of the event for undo
+    final eventCopy = event.copyWith();
+
+    // Delete the event from local state and notify parent
+    setState(() {
+      _localEvents.removeWhere((e) => e.id == event.id);
+    });
+
+    if (widget.onEventDeleted != null) {
+      widget.onEventDeleted!(event);
+    }
+
+    if (event.id != null) {
+      await EventDao.delete(event.id!);
+    }
+
+    if (!mounted) return;
+
+    // Show undo snackbar
+    UndoSnackbar.show(
+      context: context,
+      message: 'Deleted',
+      onUndo: () async {
+        // Restore the event
+        if (eventCopy.id != null) {
+          // Re-insert into database
+          await EventDao.insert(eventCopy);
+        }
+        if (mounted) {
+          setState(() {
+            _localEvents.add(eventCopy);
+          });
+          // Notify parent to update its cache
+          widget.onEventAdded(eventCopy);
+        }
+      },
+    );
+  }
+
 
   void _showAddEventDialog() {
     showDialog(
@@ -314,6 +381,7 @@ class _ViewEventPageState extends State<ViewEventPage> {
                         margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
                           onTap: () => _showEventDetails(event),
+                          onLongPress: () => _confirmDeleteEvent(event),
                           leading: Icon(
                             Icons.event,
                             color: AppUtils.eventStatusColor(event.status),
