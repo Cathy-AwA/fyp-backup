@@ -9,9 +9,25 @@ class DatabaseService {
   static const _dbVersion = 6; // Added lists table
 
   static Database? _db;
+  static bool _isInitializing = false;
 
   static Future<Database> instance() async {
     if (_db != null) return _db!;
+
+    // Prevent multiple simultaneous initialization attempts
+    if (_isInitializing) {
+      // Wait for the ongoing initialization to complete
+      int attempts = 0;
+      while (_isInitializing && attempts < 50) {
+        await Future.delayed(const Duration(milliseconds: 100));
+        attempts++;
+        if (_db != null) return _db!;
+      }
+      if (_db != null) return _db!;
+      throw Exception('Database initialization timeout - another initialization is in progress');
+    }
+
+    _isInitializing = true;
 
     try {
       debugPrint('=== Database Initialization Started ===');
@@ -33,6 +49,7 @@ class DatabaseService {
       final String path;
       if (kIsWeb) {
         path = _dbName;
+        debugPrint('Database path (Web): $path');
       } else {
         final base = await getDatabasesPath();
         path = p.join(base, _dbName);
@@ -40,6 +57,8 @@ class DatabaseService {
       }
 
       debugPrint('Opening database at version $_dbVersion...');
+
+      // Add timeout for web platform to prevent hanging
       _db = await openDatabase(
         path,
         version: _dbVersion,
@@ -191,11 +210,14 @@ class DatabaseService {
       );
 
       debugPrint('=== Database Initialization Completed Successfully ===');
+      _isInitializing = false;
       return _db!;
     } catch (e, stackTrace) {
       debugPrint('=== CRITICAL ERROR: Database Initialization Failed ===');
       debugPrint('Error: $e');
       debugPrint('Stack trace: $stackTrace');
+      _isInitializing = false;
+      _db = null; // Reset to allow retry
       rethrow;
     }
   }

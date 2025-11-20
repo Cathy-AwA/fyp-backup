@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/task.dart';
 import '../models/event.dart';
@@ -5,6 +6,7 @@ import '../models/list.dart';
 import '../data/task_dao.dart';
 import '../data/event_dao.dart';
 import '../data/list_dao.dart';
+import '../data/database_service.dart';
 import '../widgets/add_list_dialog.dart';
 import '../widgets/add_section_dialog.dart';
 import '../widgets/add_task_dialog.dart';
@@ -98,16 +100,37 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       _loadError = null;
     });
     try {
-      // Load data in background
-      final results = await Future.wait([
+      debugPrint('ViewTaskPage: Starting data initialization...');
+
+      // Ensure database is initialized with timeout
+      final dbFuture = DatabaseService.instance();
+      await dbFuture.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          throw TimeoutException('Database initialization timed out after 10 seconds');
+        },
+      );
+      debugPrint('ViewTaskPage: Database instance obtained successfully');
+
+      // Load data in background with timeout
+      final loadFuture = Future.wait([
         TaskDao.getAll(),
         EventDao.getAll(),
         ListDao.getAll(),
       ]);
 
+      final results = await loadFuture.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          throw TimeoutException('Data loading timed out after 10 seconds');
+        },
+      );
+
       final tasks = results[0] as List<Task>;
       final events = results[1] as List<Event>;
       final lists = results[2] as List<TaskList>;
+
+      debugPrint('ViewTaskPage: Loaded ${tasks.length} tasks, ${events.length} events, ${lists.length} lists');
 
       if (!mounted) return;
       setState(() {
@@ -140,6 +163,15 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           _ensureListExists(event.listName);
           _ensureSectionExists(event.section, listName: event.listName);
         }
+        _isLoadingData = false;
+      });
+      debugPrint('ViewTaskPage: Data initialization completed successfully');
+    } on TimeoutException catch (e) {
+      debugPrint('=== TIMEOUT ERROR LOADING DATA ===');
+      debugPrint('Error: $e');
+      if (!mounted) return;
+      setState(() {
+        _loadError = 'Database is taking too long to load. Please refresh the page or check your internet connection.';
         _isLoadingData = false;
       });
     } catch (e, stackTrace) {

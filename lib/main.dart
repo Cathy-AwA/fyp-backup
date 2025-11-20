@@ -2,22 +2,12 @@ import 'package:flutter/material.dart';
 import 'pages/login_page.dart';
 import 'services/auth_service.dart';
 import 'pages/view_task_page.dart';
-import 'data/database_service.dart';
 import 'services/notification_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize critical services with proper error handling
-  try {
-    await DatabaseService.instance();
-    debugPrint('Database initialized successfully');
-  } catch (e, stackTrace) {
-    debugPrint('CRITICAL ERROR - Failed to initialize database: $e');
-    debugPrint('Stack trace: $stackTrace');
-    // Continue running app even if database fails - let UI handle the error
-  }
-
+  // Initialize notifications early (non-critical)
   try {
     await NotificationService().initialize();
     debugPrint('Notifications initialized successfully');
@@ -25,6 +15,9 @@ void main() async {
     debugPrint('Warning - Failed to initialize notifications: $e');
     // Non-critical, continue
   }
+
+  // DO NOT initialize database here - let it initialize lazily on first use
+  // This prevents blocking the login screen on web platform
 
   runApp(const MyApp());
 }
