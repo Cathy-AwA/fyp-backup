@@ -1682,6 +1682,17 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   Widget _buildEventBlock(List<Event> events) {
+    // Sort events by start time
+    final sortedEvents = [...events];
+    sortedEvents.sort((a, b) {
+      // Events with start times come first, sorted by time
+      // Events without start times come last
+      if (a.startTime == null && b.startTime == null) return 0;
+      if (a.startTime == null) return 1; // a goes after b
+      if (b.startTime == null) return -1; // a goes before b
+      return a.startTime!.compareTo(b.startTime!);
+    });
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.blue[50],
@@ -1701,13 +1712,13 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             ),
           ),
           const SizedBox(height: 8),
-          if (events.isEmpty)
+          if (sortedEvents.isEmpty)
             const Padding(
               padding: EdgeInsets.all(8.0),
               child: Text('No events', style: TextStyle(color: Colors.black54)),
             )
           else
-            ...events.map(
+            ...sortedEvents.map(
               (event) => Card(
                 key: ValueKey('event_${event.title}_${event.startTime?.millisecondsSinceEpoch ?? 0}_${event.endTime?.millisecondsSinceEpoch ?? 0}'),
                 elevation: 1,

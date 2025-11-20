@@ -110,7 +110,8 @@ class _EditEventDialogState extends State<EditEventDialog> {
     super.dispose();
   }
 
-  Future<void> _selectStartDate() async {
+  Future<void> _startDateTimeFlow() async {
+    // Step 1: Select start date
     final date = await showDatePicker(
       context: context,
       initialDate: _selectedStartDate ?? DateTime.now(),
@@ -122,60 +123,142 @@ class _EditEventDialogState extends State<EditEventDialog> {
     setState(() {
       _selectedStartDate = date;
     });
-  }
 
-  Future<void> _selectStartTime() async {
-    if (_selectedStartDate == null) {
-      // If no date is set, set today's date first
-      final now = DateTime.now();
-      _selectedStartDate = DateTime(now.year, now.month, now.day);
+    // Step 2: Ask about all-day event
+    await _showAllDayDialog();
+
+    // Step 3: If not all-day, select start time
+    if (!_isAllDay && mounted) {
+      final startTime = await showTimePicker(
+        context: context,
+        initialTime: _selectedStartTime ?? TimeOfDay.now(),
+      );
+      if (startTime != null && mounted) {
+        setState(() {
+          _selectedStartTime = startTime;
+        });
+      }
     }
 
-    final time = await showTimePicker(
-      context: context,
-      initialTime: _selectedStartTime ?? TimeOfDay.now(),
-    );
-    if (time == null || !mounted) return;
-
-    setState(() {
-      _selectedStartTime = time;
-      _isAllDay = false;
-    });
-  }
-
-  Future<void> _selectEndDate() async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _selectedEndDate ?? _selectedStartDate ?? DateTime.now(),
-      firstDate: _selectedStartDate ?? DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime(DateTime.now().year + 5),
-    );
-    if (date == null || !mounted) return;
-
-    setState(() {
-      _selectedEndDate = date;
-    });
-  }
-
-  Future<void> _selectEndTime() async {
-    if (_selectedEndDate == null) {
-      final now = DateTime.now();
-      _selectedEndDate = DateTime(now.year, now.month, now.day);
+    // Step 4: Ask if user wants to set end date
+    if (mounted) {
+      await _showEndDateDialog();
     }
+  }
 
-    final time = await showTimePicker(
+  Future<void> _showAllDayDialog() async {
+    if (!mounted) return;
+
+    await showDialog(
       context: context,
-      initialTime: _selectedEndTime ??
-          (_selectedStartTime != null
-            ? TimeOfDay(hour: _selectedStartTime!.hour + 1, minute: _selectedStartTime!.minute)
-            : TimeOfDay.now()),
+      builder: (context) => AlertDialog(
+        title: const Text('Event Duration'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Is this an all-day event?'),
+            const SizedBox(height: 16),
+            CheckboxListTile(
+              title: const Text('All-day event'),
+              subtitle: const Text('Event lasts the entire day without specific times'),
+              value: _isAllDay,
+              onChanged: (value) {
+                setState(() {
+                  _isAllDay = value ?? false;
+                  if (_isAllDay) {
+                    _selectedStartTime = null;
+                    _selectedEndTime = null;
+                  }
+                });
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
     );
-    if (time == null || !mounted) return;
+  }
 
-    setState(() {
-      _selectedEndTime = time;
-      _isAllDay = false;
-    });
+  Future<void> _showEndDateDialog() async {
+    if (!mounted) return;
+
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('End Date'),
+        content: const Text('Do you want to set a different end date?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'same_day'),
+            child: const Text('Use same day'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'different_day'),
+            child: const Text('Set end date'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (choice == 'different_day') {
+      // Select end date
+      final endDate = await showDatePicker(
+        context: context,
+        initialDate: _selectedEndDate ?? _selectedStartDate ?? DateTime.now(),
+        firstDate: _selectedStartDate ?? DateTime.now().subtract(const Duration(days: 365)),
+        lastDate: DateTime(DateTime.now().year + 5),
+      );
+
+      if (endDate != null && mounted) {
+        setState(() {
+          _selectedEndDate = endDate;
+        });
+
+        // If not all-day, select end time
+        if (!_isAllDay && mounted) {
+          final endTime = await showTimePicker(
+            context: context,
+            initialTime: _selectedEndTime ??
+                (_selectedStartTime != null
+                  ? TimeOfDay(hour: _selectedStartTime!.hour + 1, minute: _selectedStartTime!.minute)
+                  : TimeOfDay.now()),
+          );
+          if (endTime != null && mounted) {
+            setState(() {
+              _selectedEndTime = endTime;
+            });
+          }
+        }
+      }
+    } else if (choice == 'same_day') {
+      // Use same day as start date
+      setState(() {
+        _selectedEndDate = _selectedStartDate;
+      });
+
+      // If not all-day, still need to select end time
+      if (!_isAllDay && mounted) {
+        final endTime = await showTimePicker(
+          context: context,
+          initialTime: _selectedEndTime ??
+              (_selectedStartTime != null
+                ? TimeOfDay(hour: _selectedStartTime!.hour + 1, minute: _selectedStartTime!.minute)
+                : TimeOfDay.now()),
+        );
+        if (endTime != null && mounted) {
+          setState(() {
+            _selectedEndTime = endTime;
+          });
+        }
+      }
+    }
   }
 
   void _createSection(String sectionName) {
@@ -370,55 +453,16 @@ class _EditEventDialogState extends State<EditEventDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CheckboxListTile(
-              title: const Text('All-day event'),
-              value: _isAllDay,
-              onChanged: (value) {
-                setState(() {
-                  _isAllDay = value ?? false;
-                  if (_isAllDay) {
-                    _selectedStartTime = null;
-                    _selectedEndTime = null;
-                  }
-                });
+            ListTile(
+              leading: const Icon(Icons.calendar_today),
+              title: const Text('Set date and time'),
+              subtitle: Text(_getFullDateTimeDisplay()),
+              onTap: () {
                 Navigator.pop(context);
+                _startDateTimeFlow();
               },
             ),
             const Divider(),
-            ListTile(
-              leading: const Icon(Icons.calendar_today),
-              title: const Text('Set start date'),
-              onTap: () {
-                Navigator.pop(context);
-                _selectStartDate();
-              },
-            ),
-            if (!_isAllDay)
-              ListTile(
-                leading: const Icon(Icons.access_time),
-                title: const Text('Set start time'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _selectStartTime();
-                },
-              ),
-            ListTile(
-              leading: const Icon(Icons.event_available),
-              title: const Text('Set end date'),
-              onTap: () {
-                Navigator.pop(context);
-                _selectEndDate();
-              },
-            ),
-            if (!_isAllDay)
-              ListTile(
-                leading: const Icon(Icons.access_time_filled),
-                title: const Text('Set end time'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _selectEndTime();
-                },
-              ),
             if (_selectedStartDate != null || _selectedEndDate != null)
               ListTile(
                 leading: const Icon(Icons.clear),
@@ -429,6 +473,7 @@ class _EditEventDialogState extends State<EditEventDialog> {
                     _selectedStartTime = null;
                     _selectedEndDate = null;
                     _selectedEndTime = null;
+                    _isAllDay = false;
                   });
                   Navigator.pop(context);
                 },
@@ -437,6 +482,31 @@ class _EditEventDialogState extends State<EditEventDialog> {
         ),
       ),
     );
+  }
+
+  String _getFullDateTimeDisplay() {
+    if (_selectedStartDate == null) {
+      return 'No date selected';
+    }
+
+    String display = '${_selectedStartDate!.month}/${_selectedStartDate!.day}/${_selectedStartDate!.year}';
+
+    if (_isAllDay) {
+      display += ' (All day)';
+    } else if (_selectedStartTime != null) {
+      display += ' ${_selectedStartTime!.format(context)}';
+    }
+
+    if (_selectedEndDate != null && _selectedEndDate != _selectedStartDate) {
+      display += ' - ${_selectedEndDate!.month}/${_selectedEndDate!.day}';
+      if (!_isAllDay && _selectedEndTime != null) {
+        display += ' ${_selectedEndTime!.format(context)}';
+      }
+    } else if (!_isAllDay && _selectedEndTime != null) {
+      display += ' - ${_selectedEndTime!.format(context)}';
+    }
+
+    return display;
   }
 
   void _showSectionPicker() {

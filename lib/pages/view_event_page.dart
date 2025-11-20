@@ -69,7 +69,7 @@ class _ViewEventPageState extends State<ViewEventPage> {
   }
 
   List<Event> _getEventsForDay(DateTime day) {
-    return _localEvents.where((event) {
+    final eventsOnDay = _localEvents.where((event) {
       final start = event.startTime;
       final end = event.endTime;
       if (start == null && end == null) return false;
@@ -89,6 +89,18 @@ class _ViewEventPageState extends State<ViewEventPage> {
       final targetDay = DateTime(day.year, day.month, day.day);
       return !targetDay.isBefore(rangeStart) && !targetDay.isAfter(rangeEnd);
     }).toList();
+
+    // Sort events by start time
+    eventsOnDay.sort((a, b) {
+      // Events with start times come first, sorted by time
+      // Events without start times come last
+      if (a.startTime == null && b.startTime == null) return 0;
+      if (a.startTime == null) return 1; // a goes after b
+      if (b.startTime == null) return -1; // a goes before b
+      return a.startTime!.compareTo(b.startTime!);
+    });
+
+    return eventsOnDay;
   }
 
   void _registerSection(String section) {
@@ -337,6 +349,33 @@ class _ViewEventPageState extends State<ViewEventPage> {
                 color: Colors.red,
                 shape: BoxShape.circle,
               ),
+            ),
+            calendarBuilders: CalendarBuilders(
+              markerBuilder: (context, day, events) {
+                if (events.isEmpty) return null;
+
+                // Determine color based on number of events
+                Color dotColor;
+                if (events.length == 1) {
+                  dotColor = Colors.yellow.shade700;
+                } else if (events.length <= 3) {
+                  dotColor = Colors.orange;
+                } else {
+                  dotColor = Colors.red;
+                }
+
+                return Positioned(
+                  bottom: 1,
+                  child: Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                );
+              },
             ),
             headerStyle: const HeaderStyle(
               formatButtonVisible: true,
