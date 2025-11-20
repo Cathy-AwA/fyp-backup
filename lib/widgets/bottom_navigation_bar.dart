@@ -25,17 +25,22 @@ class AppBottomNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isSmallScreen = screenWidth < 400;
+    final fontSize = isSmallScreen ? 11.0 : 13.0;
+    final iconSize = isSmallScreen ? 16.0 : 20.0;
+
     final baseStyle = ElevatedButton.styleFrom(
       backgroundColor: AppUtils.primaryColor,
       foregroundColor: Colors.white,
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     );
 
     final activeStyle = ElevatedButton.styleFrom(
       backgroundColor: Colors.white,
       foregroundColor: AppUtils.primaryColor,
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       side: BorderSide(color: AppUtils.primaryColor.withValues(alpha: 0.6)),
     );
@@ -47,34 +52,76 @@ class AppBottomNavigationBar extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: ElevatedButton.icon(
+              child: ElevatedButton(
                 onPressed: onQuickInputTap,
                 style: currentPage == NavigationPage.quickInput
                     ? activeStyle
                     : baseStyle,
-                icon: const Icon(Icons.lightbulb_outline),
-                label: const Text('Quick Input'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.lightbulb_outline, size: iconSize),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        'Quick Input',
+                        style: TextStyle(fontSize: fontSize),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(
-              child: ElevatedButton.icon(
+              child: ElevatedButton(
                 onPressed: onViewEventsTap,
                 style: currentPage == NavigationPage.viewEvents
                     ? activeStyle
                     : baseStyle,
-                icon: const Icon(Icons.event),
-                label: const Text('View Events'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.event, size: iconSize),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        'View Events',
+                        style: TextStyle(fontSize: fontSize),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(
-              child: ElevatedButton.icon(
+              child: ElevatedButton(
                 onPressed: onViewTasksTap,
                 style:
                     currentPage == NavigationPage.viewTasks ? activeStyle : baseStyle,
-                icon: const Icon(Icons.menu_book_outlined),
-                label: const Text('View Tasks'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.menu_book_outlined, size: iconSize),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        'View Tasks',
+                        style: TextStyle(fontSize: fontSize),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

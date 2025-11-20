@@ -1109,82 +1109,90 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               ],
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                /*Expanded(
-                  child: DropdownButton<String>(
-                    isExpanded: true,
-                    value: _sortOptions.contains(_sortBy)
-                        ? _sortBy
-                        : _sortOptions.first,
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'Priority',
-                        child: Text('Sort by Priority'),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isSmallScreen = constraints.maxWidth < 600;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.grey.shade400),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: DropdownButton<String>(
+                          isExpanded: true,
+                          underline: const SizedBox(),
+                          value: _sortOptions.contains(_sortBy) ? _sortBy : _sortOptions.first,
+                          items: _sortOptions
+                              .map((option) => DropdownMenuItem(
+                                    value: option,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        'Sort by $option',
+                                        style: TextStyle(
+                                          fontSize: isSmallScreen ? 13 : 14,
+                                        ),
+                                      ),
+                                    ),
+                                  ))
+                              .toList(),
+                          onChanged: (value) {
+                            if (value != null && _sortOptions.contains(value)) {
+                              setState(() {
+                                _sortBy = value;
+                              });
+                            }
+                          },
+                        ),
                       ),
-                      DropdownMenuItem(
-                        value: 'Deadline',
-                        child: Text('Sort by Deadline'),
+                    ),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: OutlinedButton.icon(
+                        onPressed: _promptAddSection,
+                        icon: Icon(Icons.add, size: isSmallScreen ? 16 : 18),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Add section',
+                            style: TextStyle(fontSize: isSmallScreen ? 12 : 14),
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isSmallScreen ? 8 : 12,
+                            vertical: 8,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (orderedSections.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: _selectedSections.isEmpty
+                            ? 'Filter sections'
+                            : '${_selectedSections.length} section(s) filtered',
+                        child: SectionSelectorDropdown(
+                          sections: _sections,
+                          selectedSections: _selectedSections,
+                          initialSortOrder: _sectionSortOrder,
+                          onApply: (selectedSections, sortOrder) {
+                            setState(() {
+                              _selectedSections.clear();
+                              _selectedSections.addAll(selectedSections);
+                              _sectionSortOrder = sortOrder;
+                            });
+                          },
+                        ),
                       ),
                     ],
-                    onChanged: (value) {
-                      if (value != null && _sortOptions.contains(value)) {
-                        setState(() {
-                          _sortBy = value;
-                        });
-                      }
-                    },
-                  ),
-                ),*/
-                Expanded(
-                  child: DropdownButton<String>(
-                    isExpanded: true,
-                    value: _sortOptions.contains(_sortBy) ? _sortBy : _sortOptions.first,
-                    items: _sortOptions
-                        .map((option) => DropdownMenuItem(
-                              value: option,
-                              child: Text('Sort by $option'),
-                            ))
-                        .toList(),
-                    onChanged: (value) {
-                      if (value != null && _sortOptions.contains(value)) {
-                        setState(() {
-                          _sortBy = value;
-                        });
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton.icon(
-                  onPressed: _promptAddSection,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add section'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  ),
-                ),
-                if (orderedSections.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Tooltip(
-                    message: _selectedSections.isEmpty
-                        ? 'Filter sections'
-                        : '${_selectedSections.length} section(s) filtered',
-                    child: SectionSelectorDropdown(
-                      sections: _sections,
-                      selectedSections: _selectedSections,
-                      initialSortOrder: _sectionSortOrder,
-                      onApply: (selectedSections, sortOrder) {
-                        setState(() {
-                          _selectedSections.clear();
-                          _selectedSections.addAll(selectedSections);
-                          _sectionSortOrder = sortOrder;
-                        });
-                      },
-                    ),
-                  ),
-                ],
-              ],
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 12),
             Expanded(
