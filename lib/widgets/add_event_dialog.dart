@@ -33,6 +33,7 @@ class _AddEventDialogState extends State<AddEventDialog> {
   late List<String> _sections;
   String? _validationMessage;
   bool _isAllDay = false;
+  bool _showEndDateSection = false;
 
   // Repeat functionality
   String _repeatType = 'None';
@@ -72,154 +73,229 @@ class _AddEventDialogState extends State<AddEventDialog> {
   }
 
   Future<void> _startDateTimeFlow() async {
-    // Step 1: Select start date
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _selectedStartDate ?? DateTime.now(),
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime(DateTime.now().year + 5),
-    );
-    if (date == null || !mounted) return;
-
-    setState(() {
-      _selectedStartDate = date;
-    });
-
-    // Step 2: Ask about all-day event
-    await _showAllDayDialog();
-
-    // Step 3: If not all-day, select start time
-    if (!_isAllDay && mounted) {
-      final startTime = await showTimePicker(
-        context: context,
-        initialTime: _selectedStartTime ?? TimeOfDay.now(),
-      );
-      if (startTime != null && mounted) {
-        setState(() {
-          _selectedStartTime = startTime;
-        });
-      }
-    }
-
-    // Step 4: Ask if user wants to set end date
-    if (mounted) {
-      await _showEndDateDialog();
-    }
+    await _showDateTimePickerSheet();
   }
 
-  Future<void> _showAllDayDialog() async {
+  Future<void> _showDateTimePickerSheet() async {
     if (!mounted) return;
 
-    await showDialog(
+    await showModalBottomSheet(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Event Duration'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Is this an all-day event?'),
-            const SizedBox(height: 16),
-            CheckboxListTile(
-              title: const Text('All-day event'),
-              subtitle: const Text('Event lasts the entire day without specific times'),
-              value: _isAllDay,
-              onChanged: (value) {
-                setState(() {
-                  _isAllDay = value ?? false;
-                  if (_isAllDay) {
-                    _selectedStartTime = null;
-                    _selectedEndTime = null;
-                  }
-                });
-              },
+      isScrollControlled: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) {
+          return DraggableScrollableSheet(
+            initialChildSize: 0.9,
+            minChildSize: 0.7,
+            maxChildSize: 0.95,
+            expand: false,
+            builder: (context, scrollController) => Container(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Header
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Select Date & Time',
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
+                  ),
+                  const Divider(),
+
+                  // All-day toggle
+                  SwitchListTile(
+                    title: const Text('All-day event'),
+                    subtitle: const Text('Event lasts the entire day'),
+                    value: _isAllDay,
+                    onChanged: (value) {
+                      setState(() {
+                        _isAllDay = value;
+                        if (_isAllDay) {
+                          _selectedStartTime = null;
+                          _selectedEndTime = null;
+                        }
+                      });
+                      setModalState(() {});
+                    },
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Start Date Section
+                  Expanded(
+                    child: ListView(
+                      controller: scrollController,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8.0),
+                          child: Text(
+                            'Start Date',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        CalendarDatePicker(
+                          initialDate: _selectedStartDate ?? DateTime.now(),
+                          firstDate: DateTime.now().subtract(const Duration(days: 365)),
+                          lastDate: DateTime(DateTime.now().year + 5),
+                          onDateChanged: (date) {
+                            setState(() {
+                              _selectedStartDate = date;
+                              // Auto-set end date to same as start if not set or if end date is before new start date
+                              if (_selectedEndDate == null || _selectedEndDate!.isBefore(date)) {
+                                _selectedEndDate = date;
+                              }
+                            });
+                            setModalState(() {});
+                          },
+                        ),
+
+                        // Start Time (if not all-day)
+                        if (!_isAllDay) ...[
+                          const SizedBox(height: 16),
+                          ListTile(
+                            leading: const Icon(Icons.access_time),
+                            title: const Text('Start Time'),
+                            trailing: Text(
+                              _selectedStartTime?.format(context) ?? 'Not set',
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                            ),
+                            onTap: () async {
+                              final time = await showTimePicker(
+                                context: context,
+                                initialTime: _selectedStartTime ?? TimeOfDay.now(),
+                              );
+                              if (time != null) {
+                                setState(() => _selectedStartTime = time);
+                                setModalState(() {});
+                              }
+                            },
+                          ),
+                        ],
+
+                        const Divider(height: 32),
+
+                        // End Date Section Header with Expand/Collapse
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(vertical: 8.0),
+                          title: const Text(
+                            'End Date',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: !_showEndDateSection && _selectedEndDate != null
+                              ? Text(
+                                  '${_selectedEndDate!.month}/${_selectedEndDate!.day}/${_selectedEndDate!.year}' +
+                                  (!_isAllDay && _selectedEndTime != null
+                                    ? ' ${_selectedEndTime!.format(context)}'
+                                    : ''),
+                                  style: const TextStyle(fontSize: 14),
+                                )
+                              : null,
+                          trailing: IconButton(
+                            icon: Icon(_showEndDateSection ? Icons.expand_less : Icons.expand_more),
+                            onPressed: () {
+                              setModalState(() {
+                                _showEndDateSection = !_showEndDateSection;
+                              });
+                            },
+                          ),
+                          onTap: () {
+                            setModalState(() {
+                              _showEndDateSection = !_showEndDateSection;
+                            });
+                          },
+                        ),
+
+                        // End Date Calendar and Time (collapsible)
+                        if (_showEndDateSection) ...[
+                          CalendarDatePicker(
+                            initialDate: () {
+                              // Ensure initial date is valid
+                              final startDate = _selectedStartDate ?? DateTime.now();
+                              final endDate = _selectedEndDate ?? startDate;
+                              // If end date is before start date, use start date
+                              return endDate.isBefore(startDate) ? startDate : endDate;
+                            }(),
+                            firstDate: _selectedStartDate ?? DateTime.now().subtract(const Duration(days: 365)),
+                            lastDate: DateTime(DateTime.now().year + 5),
+                            onDateChanged: (date) {
+                              setState(() => _selectedEndDate = date);
+                              setModalState(() {});
+                            },
+                          ),
+
+                          // End Time (if not all-day)
+                          if (!_isAllDay) ...[
+                            const SizedBox(height: 16),
+                            ListTile(
+                              leading: const Icon(Icons.access_time),
+                              title: const Text('End Time'),
+                              trailing: Text(
+                                _selectedEndTime?.format(context) ?? 'Not set',
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                              ),
+                              onTap: () async {
+                                final time = await showTimePicker(
+                                  context: context,
+                                  initialTime: _selectedEndTime ??
+                                      (_selectedStartTime != null
+                                        ? TimeOfDay(hour: (_selectedStartTime!.hour + 1) % 24, minute: _selectedStartTime!.minute)
+                                        : TimeOfDay.now()),
+                                );
+                                if (time != null) {
+                                  setState(() => _selectedEndTime = time);
+                                  setModalState(() {});
+                                }
+                              },
+                            ),
+                          ],
+                        ],
+                        const SizedBox(height: 16),
+                      ],
+                    ),
+                  ),
+
+                  // Done button
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8.0),
+                    child: ElevatedButton(
+                      onPressed: () {
+                        // Auto-fill times if not all-day and times not set
+                        if (!_isAllDay) {
+                          if (_selectedStartTime == null) {
+                            setState(() => _selectedStartTime = TimeOfDay.now());
+                          }
+                          if (_selectedEndTime == null) {
+                            final start = _selectedStartTime ?? TimeOfDay.now();
+                            setState(() => _selectedEndTime = TimeOfDay(
+                              hour: (start.hour + 1) % 24,
+                              minute: start.minute,
+                            ));
+                          }
+                        }
+                        Navigator.pop(context);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+                        minimumSize: const Size(double.infinity, 48),
+                      ),
+                      child: const Text('Done', style: TextStyle(color: Colors.white, fontSize: 16)),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showEndDateDialog() async {
-    if (!mounted) return;
-
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('End Date'),
-        content: const Text('Do you want to set a different end date?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, 'same_day'),
-            child: const Text('Use same day'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, 'different_day'),
-            child: const Text('Set end date'),
-          ),
-        ],
-      ),
-    );
-
-    if (!mounted) return;
-
-    if (choice == 'different_day') {
-      // Select end date
-      final endDate = await showDatePicker(
-        context: context,
-        initialDate: _selectedEndDate ?? _selectedStartDate ?? DateTime.now(),
-        firstDate: _selectedStartDate ?? DateTime.now().subtract(const Duration(days: 365)),
-        lastDate: DateTime(DateTime.now().year + 5),
-      );
-
-      if (endDate != null && mounted) {
-        setState(() {
-          _selectedEndDate = endDate;
-        });
-
-        // If not all-day, select end time
-        if (!_isAllDay && mounted) {
-          final endTime = await showTimePicker(
-            context: context,
-            initialTime: _selectedEndTime ??
-                (_selectedStartTime != null
-                  ? TimeOfDay(hour: _selectedStartTime!.hour + 1, minute: _selectedStartTime!.minute)
-                  : TimeOfDay.now()),
           );
-          if (endTime != null && mounted) {
-            setState(() {
-              _selectedEndTime = endTime;
-            });
-          }
-        }
-      }
-    } else if (choice == 'same_day') {
-      // Use same day as start date
-      setState(() {
-        _selectedEndDate = _selectedStartDate;
-      });
-
-      // If not all-day, still need to select end time
-      if (!_isAllDay && mounted) {
-        final endTime = await showTimePicker(
-          context: context,
-          initialTime: _selectedEndTime ??
-              (_selectedStartTime != null
-                ? TimeOfDay(hour: _selectedStartTime!.hour + 1, minute: _selectedStartTime!.minute)
-                : TimeOfDay.now()),
-        );
-        if (endTime != null && mounted) {
-          setState(() {
-            _selectedEndTime = endTime;
-          });
-        }
-      }
-    }
+        },
+      ),
+    );
   }
 
   void _createSection(String sectionName) {
