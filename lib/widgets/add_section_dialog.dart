@@ -54,33 +54,52 @@ class _AddSectionDialogState extends State<AddSectionDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Create section'),
-      content: TextField(
-        controller: _controller,
-        decoration: InputDecoration(
-          labelText: 'Section name',
-          hintText: 'FYP',
-          errorText: _errorText,
+      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8), // Reduced padding
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 8), // Reduced padding
+      title: const Text('Create section', style: TextStyle(fontSize: 16)), // Smaller title
+      content: SizedBox(
+        width: MediaQuery.of(context).size.width * 0.7, // Responsive width
+        child: TextField(
+          controller: _controller,
+          decoration: InputDecoration(
+            labelText: 'Section name',
+            labelStyle: const TextStyle(fontSize: 13), // Smaller label
+            hintText: 'FYP',
+            hintStyle: const TextStyle(fontSize: 13),
+            errorText: _errorText,
+            errorStyle: const TextStyle(fontSize: 11),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), // Reduced padding
+            isDense: true,
+          ),
+          style: const TextStyle(fontSize: 13), // Smaller text
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (_) {
+            if (_errorText != null) {
+              setState(() {
+                _errorText = null;
+              });
+            }
+          },
+          onSubmitted: (_) => _submit(),
         ),
-        autofocus: true,
-        textCapitalization: TextCapitalization.words,
-        onChanged: (_) {
-          if (_errorText != null) {
-            setState(() {
-              _errorText = null;
-            });
-          }
-        },
-        onSubmitted: (_) => _submit(),
       ),
       actions: [
         TextButton(
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            minimumSize: const Size(0, 32),
+          ),
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: const Text('Cancel', style: TextStyle(fontSize: 13)),
         ),
         ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            minimumSize: const Size(0, 32),
+          ),
           onPressed: _submit,
-          child: const Text('Add'),
+          child: const Text('Add', style: TextStyle(fontSize: 13)),
         ),
       ],
     );

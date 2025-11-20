@@ -50,175 +50,205 @@ class _MoveToDialogState extends State<MoveToDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.isSection ? 'Move Section To' : 'Move Task To'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Select destination:',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'List:',
-              style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey.shade300),
-                borderRadius: BorderRadius.circular(8),
+      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8), // Reduced padding
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 8), // Reduced padding
+      title: Text(
+        widget.isSection ? 'Move Section To' : 'Move Task To',
+        style: const TextStyle(fontSize: 16), // Smaller title
+      ),
+      content: SizedBox(
+        width: MediaQuery.of(context).size.width * 0.8, // Responsive width
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Select destination:',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13), // Smaller font
               ),
-              child: Column(
-                children: widget.lists.map((listName) {
-                  final isCurrentList = listName == widget.currentList;
+              const SizedBox(height: 8), // Reduced spacing
+              const Text(
+                'List:',
+                style: TextStyle(fontWeight: FontWeight.w500, fontSize: 12), // Smaller font
+              ),
+              const SizedBox(height: 6), // Reduced spacing
+              Container(
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Column(
+                  children: widget.lists.map((listName) {
+                    final isCurrentList = listName == widget.currentList;
 
-                  return RadioListTile<String>(
-                    title: Row(
-                      children: [
-                        Text(listName),
-                        if (isCurrentList)
-                          Container(
-                            margin: const EdgeInsets.only(left: 8),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.blue.shade100,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              'Current',
-                              style: TextStyle(fontSize: 10, color: Colors.blue),
+                    return RadioListTile<String>(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0), // Reduced padding
+                      dense: true,
+                      title: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              listName,
+                              style: const TextStyle(fontSize: 12), // Smaller font
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                      ],
-                    ),
-                    value: listName,
-                    groupValue: _selectedList,
-                    activeColor: const Color.fromARGB(255, 67, 195, 144),
-                    onChanged: (value) {
-                      setState(() {
-                        _selectedList = value!;
-                        // Reset section selection when list changes
-                        if (!widget.isSection) {
-                          _selectedSection = null;
-                        }
-                      });
-                    },
-                  );
-                }).toList(),
-              ),
-            ),
-            if (!widget.isSection) ...[
-              const SizedBox(height: 16),
-              const Text(
-                'Section:',
-                style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
-              ),
-              const SizedBox(height: 8),
-              if (_availableSections.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Center(
-                    child: Text(
-                      'No sections in this list',
-                      style: TextStyle(color: Colors.black54),
-                    ),
-                  ),
-                )
-              else
-                Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.grey.shade300),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    children: _availableSections.map((sectionName) {
-                      final isCurrentSection =
-                          sectionName == widget.currentSection &&
-                          _selectedList == widget.currentList;
-
-                      return RadioListTile<String>(
-                        title: Row(
-                          children: [
-                            Text(sectionName),
-                            if (isCurrentSection)
-                              Container(
-                                margin: const EdgeInsets.only(left: 8),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.blue.shade100,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: const Text(
-                                  'Current',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: Colors.blue,
-                                  ),
-                                ),
+                          if (isCurrentList)
+                            Container(
+                              margin: const EdgeInsets.only(left: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 1,
                               ),
-                          ],
-                        ),
-                        value: sectionName,
-                        groupValue: _selectedSection,
-                        activeColor: const Color.fromARGB(255, 67, 195, 144),
-                        onChanged: (value) {
-                          setState(() {
-                            _selectedSection = value;
-                          });
-                        },
-                      );
-                    }).toList(),
-                  ),
+                              decoration: BoxDecoration(
+                                color: Colors.blue.shade100,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                              child: const Text(
+                                'Current',
+                                style: TextStyle(fontSize: 9, color: Colors.blue),
+                              ),
+                            ),
+                        ],
+                      ),
+                      value: listName,
+                      groupValue: _selectedList,
+                      activeColor: const Color.fromARGB(255, 67, 195, 144),
+                      visualDensity: VisualDensity.compact,
+                      onChanged: (value) {
+                        setState(() {
+                          _selectedList = value!;
+                          // Reset section selection when list changes
+                          if (!widget.isSection) {
+                            _selectedSection = null;
+                          }
+                        });
+                      },
+                    );
+                  }).toList(),
                 ),
-            ],
-            if (widget.isSection) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.orange.shade200),
+              ),
+              if (!widget.isSection) ...[
+                const SizedBox(height: 10), // Reduced spacing
+                const Text(
+                  'Section:',
+                  style: TextStyle(fontWeight: FontWeight.w500, fontSize: 12), // Smaller font
                 ),
-                child: Row(
-                  children: [
-                    Icon(Icons.info_outline,
-                         size: 20,
-                         color: Colors.orange.shade700),
-                    const SizedBox(width: 8),
-                    Expanded(
+                const SizedBox(height: 6), // Reduced spacing
+                if (_availableSections.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(10), // Reduced padding
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Center(
                       child: Text(
-                        'All tasks in this section will be moved to the selected list.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.orange.shade900,
-                        ),
+                        'No sections in this list',
+                        style: TextStyle(color: Colors.black54, fontSize: 11),
                       ),
                     ),
-                  ],
+                  )
+                else
+                  Container(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade300),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Column(
+                      children: _availableSections.map((sectionName) {
+                        final isCurrentSection =
+                            sectionName == widget.currentSection &&
+                            _selectedList == widget.currentList;
+
+                        return RadioListTile<String>(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0), // Reduced padding
+                          dense: true,
+                          title: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  sectionName,
+                                  style: const TextStyle(fontSize: 12), // Smaller font
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (isCurrentSection)
+                                Container(
+                                  margin: const EdgeInsets.only(left: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.blue.shade100,
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                  child: const Text(
+                                    'Current',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      color: Colors.blue,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          value: sectionName,
+                          groupValue: _selectedSection,
+                          activeColor: const Color.fromARGB(255, 67, 195, 144),
+                          visualDensity: VisualDensity.compact,
+                          onChanged: (value) {
+                            setState(() {
+                              _selectedSection = value;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ),
+              ],
+              if (widget.isSection) ...[
+                const SizedBox(height: 8), // Reduced spacing
+                Container(
+                  padding: const EdgeInsets.all(8), // Reduced padding
+                  decoration: BoxDecoration(
+                    color: Colors.orange.shade50,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.orange.shade200),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.info_outline,
+                           size: 16, // Smaller icon
+                           color: Colors.orange.shade700),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'All tasks in this section will be moved to the selected list.',
+                          style: TextStyle(
+                            fontSize: 10, // Smaller font
+                            color: Colors.orange.shade900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       actions: [
         TextButton(
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            minimumSize: const Size(0, 32),
+          ),
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: const Text('Cancel', style: TextStyle(fontSize: 13)),
         ),
         ElevatedButton(
           onPressed: _canConfirm
@@ -245,10 +275,12 @@ class _MoveToDialogState extends State<MoveToDialog> {
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color.fromARGB(255, 67, 195, 144),
             disabledBackgroundColor: Colors.grey.shade300,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            minimumSize: const Size(0, 32),
           ),
           child: const Text(
             'Move',
-            style: TextStyle(color: Colors.white),
+            style: TextStyle(color: Colors.white, fontSize: 13),
           ),
         ),
       ],

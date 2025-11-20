@@ -8,7 +8,6 @@ import '../data/event_dao.dart';
 import '../data/list_dao.dart';
 import '../data/database_service.dart';
 import '../widgets/add_list_dialog.dart';
-import '../widgets/add_section_dialog.dart';
 import '../widgets/add_task_dialog.dart';
 import '../widgets/edit_task_dialog.dart';
 import '../widgets/edit_event_dialog.dart';
@@ -50,6 +49,10 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   List<String> get _sections => _listSections[_activeList] ?? [];
 
   final Set<String> _selectedSections = <String>{};
+
+  // Delete mode state
+  bool _isDeleteMode = false;
+  final Set<String> _selectedListsForDeletion = <String>{};
 
   final List<Task> _tasks = [];
 
@@ -441,16 +444,26 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Logout'),
-        content: const Text('Are you sure you want to logout?'),
+        contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        title: const Text('Logout', style: TextStyle(fontSize: 16)),
+        content: const Text('Are you sure you want to logout?', style: TextStyle(fontSize: 13)),
         actions: [
           TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 32),
+            ),
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text('Cancel', style: TextStyle(fontSize: 13)),
           ),
           TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 32),
+            ),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Logout'),
+            child: const Text('Logout', style: TextStyle(fontSize: 13)),
           ),
         ],
       ),
@@ -696,16 +709,26 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Task'),
-        content: const Text('Are you sure you want to delete this task?'),
+        contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        title: const Text('Delete Task', style: TextStyle(fontSize: 16)),
+        content: const Text('Are you sure you want to delete this task?', style: TextStyle(fontSize: 13)),
         actions: [
           TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 32),
+            ),
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text('Cancel', style: TextStyle(fontSize: 13)),
           ),
           TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 32),
+            ),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+            child: const Text('Delete', style: TextStyle(color: Colors.red, fontSize: 13)),
           ),
         ],
       ),
@@ -878,6 +901,14 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              leading: const Icon(Icons.edit, color: Colors.green),
+              title: const Text('Rename Section'),
+              onTap: () {
+                Navigator.pop(context);
+                _showRenameSectionDialog(section);
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.drive_file_move, color: Colors.blue),
               title: const Text('Move Section To Another List'),
               subtitle: const Text('Move entire section with all tasks'),
@@ -906,6 +937,135 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     );
   }
 
+  Future<void> _showRenameSectionDialog(String oldSectionName) async {
+    final TextEditingController controller = TextEditingController(text: oldSectionName);
+    String? errorText;
+
+    final newSectionName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8), // Reduced padding
+          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 8), // Reduced padding
+          title: const Text('Rename Section', style: TextStyle(fontSize: 16)), // Smaller title
+          content: SizedBox(
+            width: MediaQuery.of(context).size.width * 0.7, // Responsive width
+            child: TextField(
+              controller: controller,
+              decoration: InputDecoration(
+                labelText: 'Section name',
+                labelStyle: const TextStyle(fontSize: 13),
+                errorText: errorText,
+                errorStyle: const TextStyle(fontSize: 11),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                isDense: true,
+              ),
+              style: const TextStyle(fontSize: 13),
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              onChanged: (_) {
+                if (errorText != null) {
+                  setState(() {
+                    errorText = null;
+                  });
+                }
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                minimumSize: const Size(0, 32),
+              ),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel', style: TextStyle(fontSize: 13)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                minimumSize: const Size(0, 32),
+              ),
+              onPressed: () {
+                final trimmed = controller.text.trim();
+                if (trimmed.isEmpty) {
+                  setState(() {
+                    errorText = 'Section name cannot be empty.';
+                  });
+                  return;
+                }
+
+                // Check if new name already exists (case-insensitive, excluding current section)
+                final currentSections = _listSections[_activeList] ?? [];
+                final exists = currentSections.any(
+                  (section) => section.toLowerCase() == trimmed.toLowerCase() && section != oldSectionName,
+                );
+                if (exists) {
+                  setState(() {
+                    errorText = 'This section name already exists.';
+                  });
+                  return;
+                }
+
+                Navigator.pop(context, trimmed);
+              },
+              child: const Text('Rename', style: TextStyle(fontSize: 13)),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (newSectionName == null || newSectionName == oldSectionName || !mounted) {
+      return;
+    }
+
+    // Update all tasks in this section
+    final tasksToUpdate = _tasks
+        .where((task) => task.listName == _activeList && task.section == oldSectionName)
+        .toList();
+
+    // Update all events in this section
+    final eventsToUpdate = _events
+        .where((event) => event.listName == _activeList && event.section == oldSectionName)
+        .toList();
+
+    for (final task in tasksToUpdate) {
+      final updatedTask = task.copyWith(section: newSectionName);
+      await _saveTask(updatedTask);
+    }
+
+    for (final event in eventsToUpdate) {
+      final updatedEvent = event.copyWith(section: newSectionName);
+      await _saveEvent(updatedEvent);
+    }
+
+    if (!mounted) return;
+    setState(() {
+      // Update the section name in the list
+      final currentSections = _listSections[_activeList] ?? [];
+      final index = currentSections.indexOf(oldSectionName);
+      if (index >= 0) {
+        currentSections[index] = newSectionName;
+        _listSections[_activeList] = currentSections;
+      }
+
+      // Update selected sections if the old section was selected
+      if (_selectedSections.contains(oldSectionName)) {
+        _selectedSections.remove(oldSectionName);
+        _selectedSections.add(newSectionName);
+      }
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Section "$oldSectionName" renamed to "$newSectionName" with ${tasksToUpdate.length} task(s) and ${eventsToUpdate.length} event(s)',
+        ),
+      ),
+    );
+  }
+
   void _confirmDeleteSection(String section) {
     // Count tasks in this section
     final tasksInSection = _tasks
@@ -915,17 +1075,29 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Section'),
+        contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        title: const Text('Delete Section', style: TextStyle(fontSize: 16)),
         content: Text(
           'Are you sure you want to delete section "$section"?\n\n'
           '${tasksInSection > 0 ? "$tasksInSection task(s) in this section will NOT be deleted and will remain in the list." : "This section has no tasks."}',
+          style: const TextStyle(fontSize: 13),
         ),
         actions: [
           TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 32),
+            ),
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: const Text('Cancel', style: TextStyle(fontSize: 13)),
           ),
           ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 32),
+            ),
             onPressed: () {
               setState(() {
                 final currentSections = _listSections[_activeList] ?? [];
@@ -939,8 +1111,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                 SnackBar(content: Text('Section "$section" deleted')),
               );
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+            child: const Text('Delete', style: TextStyle(color: Colors.white, fontSize: 13)),
           ),
         ],
       ),
@@ -1109,90 +1280,60 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               ],
             ),
             const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final isSmallScreen = constraints.maxWidth < 600;
-                return Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Colors.grey.shade400),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: DropdownButton<String>(
-                          isExpanded: true,
-                          underline: const SizedBox(),
-                          value: _sortOptions.contains(_sortBy) ? _sortBy : _sortOptions.first,
-                          items: _sortOptions
-                              .map((option) => DropdownMenuItem(
-                                    value: option,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        'Sort by $option',
-                                        style: TextStyle(
-                                          fontSize: isSmallScreen ? 13 : 14,
-                                        ),
-                                      ),
-                                    ),
-                                  ))
-                              .toList(),
-                          onChanged: (value) {
-                            if (value != null && _sortOptions.contains(value)) {
-                              setState(() {
-                                _sortBy = value;
-                              });
-                            }
-                          },
-                        ),
-                      ),
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 32, // Make dropdown shorter (2/3 of original ~48px)
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade400),
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: OutlinedButton.icon(
-                        onPressed: _promptAddSection,
-                        icon: Icon(Icons.add, size: isSmallScreen ? 16 : 18),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'Add section',
-                            style: TextStyle(fontSize: isSmallScreen ? 12 : 14),
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isSmallScreen ? 8 : 12,
-                            vertical: 8,
-                          ),
-                        ),
-                      ),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      underline: const SizedBox(),
+                      value: _sortOptions.contains(_sortBy) ? _sortBy : _sortOptions.first,
+                      items: _sortOptions
+                          .map((option) => DropdownMenuItem(
+                                value: option,
+                                child: Text(
+                                  'Sort by $option',
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                              ))
+                          .toList(),
+                      onChanged: (value) {
+                        if (value != null && _sortOptions.contains(value)) {
+                          setState(() {
+                            _sortBy = value;
+                          });
+                        }
+                      },
                     ),
-                    if (orderedSections.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Tooltip(
-                        message: _selectedSections.isEmpty
-                            ? 'Filter sections'
-                            : '${_selectedSections.length} section(s) filtered',
-                        child: SectionSelectorDropdown(
-                          sections: _sections,
-                          selectedSections: _selectedSections,
-                          initialSortOrder: _sectionSortOrder,
-                          onApply: (selectedSections, sortOrder) {
-                            setState(() {
-                              _selectedSections.clear();
-                              _selectedSections.addAll(selectedSections);
-                              _sectionSortOrder = sortOrder;
-                            });
-                          },
-                        ),
-                      ),
-                    ],
-                  ],
-                );
-              },
+                  ),
+                ),
+                if (orderedSections.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: _selectedSections.isEmpty
+                        ? 'Filter sections'
+                        : '${_selectedSections.length} section(s) filtered',
+                    child: SectionSelectorDropdown(
+                      sections: _sections,
+                      selectedSections: _selectedSections,
+                      initialSortOrder: _sectionSortOrder,
+                      onApply: (selectedSections, sortOrder) {
+                        setState(() {
+                          _selectedSections.clear();
+                          _selectedSections.addAll(selectedSections);
+                          _sectionSortOrder = sortOrder;
+                        });
+                      },
+                    ),
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 12),
             Expanded(
@@ -1324,49 +1465,193 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       );
   }
 
-  Future<void> _promptAddSection() async {
-    final newSection = await showDialog<String>(
+  Future<void> _confirmDeleteSelectedLists() async {
+    if (_selectedListsForDeletion.isEmpty) return;
+
+    // Dismiss any existing undo snackbar when user performs new action
+    UndoSnackbar.hide();
+
+    // Count tasks and events
+    int totalTasks = 0;
+    int totalEvents = 0;
+    for (final listName in _selectedListsForDeletion) {
+      totalTasks += _tasks.where((t) => t.listName == listName).length;
+      totalEvents += _events.where((e) => e.listName == listName).length;
+    }
+
+    // Show confirmation dialog
+    final confirm = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AddSectionDialog(
-        existingSections: _sections,
+      builder: (context) => AlertDialog(
+        contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        title: const Text('Delete Lists', style: TextStyle(fontSize: 16)),
+        content: Text(
+          'Are you sure you want to delete ${_selectedListsForDeletion.length} list(s)?\n\n'
+          '${totalTasks > 0 || totalEvents > 0 ? "This will delete $totalTasks task(s) and $totalEvents event(s)." : "These lists have no tasks or events."}',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 32),
+            ),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel', style: TextStyle(fontSize: 13)),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 32),
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red, fontSize: 13)),
+          ),
+        ],
       ),
     );
-    if (!mounted || newSection == null) {
-      return;
+
+    if (confirm != true || !mounted) return;
+
+    final selectedLists = Set<String>.from(_selectedListsForDeletion);
+
+    // Create copies for undo
+    final deletedData = <String, Map<String, dynamic>>{};
+    for (final listName in selectedLists) {
+      deletedData[listName] = {
+        'tasks': _tasks.where((task) => task.listName == listName).map((t) => t.copyWith()).toList(),
+        'events': _events.where((event) => event.listName == listName).map((e) => e.copyWith()).toList(),
+        'sections': List<String>.from(_listSections[listName] ?? []),
+        'index': _lists.indexOf(listName),
+      };
+    }
+    final wasActiveListDeleted = selectedLists.contains(_activeList);
+    final previousActiveList = _activeList;
+
+    // Delete from database
+    try {
+      for (final listName in selectedLists) {
+        await ListDao.deleteByName(listName);
+
+        // Delete all tasks in this list
+        final tasks = deletedData[listName]!['tasks'] as List<Task>;
+        for (final task in tasks) {
+          if (task.id != null) {
+            await TaskDao.delete(task.id!);
+          }
+        }
+
+        // Delete all events in this list
+        final events = deletedData[listName]!['events'] as List<Event>;
+        for (final event in events) {
+          if (event.id != null) {
+            await EventDao.delete(event.id!);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error deleting lists from database: $e');
     }
 
-    final trimmed = newSection.trim();
-    if (trimmed.isEmpty) {
-      return;
-    }
-
-    final lower = trimmed.toLowerCase();
-    final currentListSections = _listSections[_activeList] ?? [];
-    final existingSection = currentListSections.firstWhere(
-      (section) => section.toLowerCase() == lower,
-      orElse: () => '',
-    );
-    final bool sectionWasCreated = existingSection.isEmpty;
-    final String sectionLabel = sectionWasCreated ? trimmed : existingSection;
+    if (!mounted) return;
 
     setState(() {
-      if (sectionWasCreated) {
-        _listSections[_activeList] = [...currentListSections, trimmed];
+      // Remove lists from local state
+      for (final listName in selectedLists) {
+        _lists.remove(listName);
+        _listSections.remove(listName);
+
+        // Remove tasks and events from local state
+        _tasks.removeWhere((task) => task.listName == listName);
+        _completedTasks.removeWhere((task) => task.listName == listName);
+        _events.removeWhere((event) => event.listName == listName);
+        _completedEvents.removeWhere((event) => event.listName == listName);
       }
+
+      // Switch to another list if the deleted list was active
+      if (wasActiveListDeleted && _lists.isNotEmpty) {
+        _activeList = _lists.first;
+        _selectedSections.clear();
+      }
+
+      // Exit delete mode
+      _isDeleteMode = false;
+      _selectedListsForDeletion.clear();
     });
 
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            sectionWasCreated
-                ? 'Section "$sectionLabel" created in "$_activeList" list.'
-                : 'Section "$sectionLabel" already exists in "$_activeList" list.',
-          ),
-        ),
+    // Show undo snackbar
+    if (mounted) {
+      UndoSnackbar.show(
+        context: context,
+        message: 'Deleted ${selectedLists.length} list(s)',
+        onUndo: () async {
+          // Restore lists to database
+          try {
+            for (final listName in selectedLists) {
+              final taskList = TaskList(name: listName);
+              await ListDao.insert(taskList);
+
+              // Restore all tasks
+              final tasks = deletedData[listName]!['tasks'] as List<Task>;
+              for (final task in tasks) {
+                if (task.id != null) {
+                  await TaskDao.insert(task);
+                }
+              }
+
+              // Restore all events
+              final events = deletedData[listName]!['events'] as List<Event>;
+              for (final event in events) {
+                if (event.id != null) {
+                  await EventDao.insert(event);
+                }
+              }
+            }
+          } catch (e) {
+            debugPrint('Error restoring lists to database: $e');
+          }
+
+          if (mounted) {
+            setState(() {
+              // Restore lists to local state at original positions
+              final sortedLists = selectedLists.toList()
+                ..sort((a, b) {
+                  final indexA = deletedData[a]!['index'] as int;
+                  final indexB = deletedData[b]!['index'] as int;
+                  return indexA.compareTo(indexB);
+                });
+
+              for (final listName in sortedLists) {
+                final index = deletedData[listName]!['index'] as int;
+                if (index >= 0 && index <= _lists.length) {
+                  _lists.insert(index, listName);
+                } else {
+                  _lists.add(listName);
+                }
+                _listSections[listName] = deletedData[listName]!['sections'] as List<String>;
+
+                // Restore tasks and events to local state
+                final tasks = deletedData[listName]!['tasks'] as List<Task>;
+                for (final task in tasks) {
+                  _cacheTask(task);
+                }
+                final events = deletedData[listName]!['events'] as List<Event>;
+                for (final event in events) {
+                  _cacheEvent(event);
+                }
+              }
+
+              // Restore active list if it was deleted
+              if (wasActiveListDeleted) {
+                _activeList = previousActiveList;
+                _selectedSections.clear();
+              }
+            });
+          }
+        },
       );
+    }
   }
 
   Drawer _buildListDrawer() {
@@ -1383,36 +1668,125 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               ),
             ),
             Expanded(
-              child: ListView(
+              child: ReorderableListView(
+                onReorder: (oldIndex, newIndex) {
+                  setState(() {
+                    if (newIndex > oldIndex) {
+                      newIndex -= 1;
+                    }
+                    final item = _lists.removeAt(oldIndex);
+                    _lists.insert(newIndex, item);
+                  });
+                },
                 children: [
                   for (final listName in _lists)
                     ListTile(
                       key: ValueKey('list_tile_$listName'),
+                      leading: _isDeleteMode
+                          ? Checkbox(
+                              value: _selectedListsForDeletion.contains(listName),
+                              onChanged: (checked) {
+                                setState(() {
+                                  if (checked == true) {
+                                    _selectedListsForDeletion.add(listName);
+                                  } else {
+                                    _selectedListsForDeletion.remove(listName);
+                                  }
+                                });
+                              },
+                            )
+                          : null,
                       title: Text(listName),
-                      selected: listName == _activeList,
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        setState(() {
-                          final bool listChanged = _activeList != listName;
-                          _activeList = listName;
-                          if (listChanged) {
-                            _selectedSections.clear();
-                          }
-                        });
-                      },
+                      selected: listName == _activeList && !_isDeleteMode,
+                      onTap: _isDeleteMode
+                          ? () {
+                              setState(() {
+                                if (_selectedListsForDeletion.contains(listName)) {
+                                  _selectedListsForDeletion.remove(listName);
+                                } else {
+                                  _selectedListsForDeletion.add(listName);
+                                }
+                              });
+                            }
+                          : () {
+                              Navigator.of(context).pop();
+                              setState(() {
+                                final bool listChanged = _activeList != listName;
+                                _activeList = listName;
+                                if (listChanged) {
+                                  _selectedSections.clear();
+                                }
+                              });
+                            },
+                      trailing: _isDeleteMode
+                          ? null
+                          : const Icon(Icons.drag_handle),
                     ),
                 ],
               ),
             ),
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: const Text('Add list'),
-              onTap: () async {
-                Navigator.of(context).pop();
-                await Future.delayed(const Duration(milliseconds: 200));
-                if (!mounted) return;
-                await _promptAddList();
-              },
+            Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: Colors.grey.shade300),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ListTile(
+                      leading: const Icon(Icons.add),
+                      title: const Text('Add list'),
+                      enabled: !_isDeleteMode,
+                      onTap: _isDeleteMode
+                          ? null
+                          : () async {
+                              Navigator.of(context).pop();
+                              await Future.delayed(const Duration(milliseconds: 200));
+                              if (!mounted) return;
+                              await _promptAddList();
+                            },
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      _isDeleteMode && _selectedListsForDeletion.isNotEmpty
+                          ? Icons.check
+                          : Icons.delete_outline,
+                      color: _isDeleteMode && _selectedListsForDeletion.isNotEmpty
+                          ? Colors.green
+                          : Colors.red,
+                    ),
+                    tooltip: _isDeleteMode
+                        ? (_selectedListsForDeletion.isNotEmpty
+                            ? 'Confirm delete'
+                            : 'Cancel delete mode')
+                        : 'Delete lists',
+                    onPressed: () async {
+                      if (_isDeleteMode && _selectedListsForDeletion.isNotEmpty) {
+                        // Confirm deletion
+                        Navigator.of(context).pop();
+                        await Future.delayed(const Duration(milliseconds: 200));
+                        if (!mounted) return;
+                        await _confirmDeleteSelectedLists();
+                      } else if (_isDeleteMode) {
+                        // Exit delete mode
+                        setState(() {
+                          _isDeleteMode = false;
+                          _selectedListsForDeletion.clear();
+                        });
+                      } else {
+                        // Enter delete mode
+                        setState(() {
+                          _isDeleteMode = true;
+                          _selectedListsForDeletion.clear();
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ),
             ),
           ],
         ),
@@ -1432,38 +1806,59 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GestureDetector(
-            onLongPress: () => _showSectionOptionsMenu(section),
-            behavior: HitTestBehavior.opaque,
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-              child: Row(
-                children: [
-                  Text(
-                    section,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: Colors.green,
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start, // Align items to top
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onLongPress: () => _showSectionOptionsMenu(section),
+                    behavior: HitTestBehavior.opaque,
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            section,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: Colors.green,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            '${tasks.length} task${tasks.length == 1 ? '' : 's'}',
+                            style: const TextStyle(color: Colors.black54, fontSize: 12),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${tasks.length} task${tasks.length == 1 ? '' : 's'}',
-                    style: const TextStyle(color: Colors.black54),
+                ),
+                // 3-dot menu at absolute top right - independent from long press gesture
+                InkWell(
+                  onTap: () => _showSectionOptionsMenu(section),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.all(8.0), // Larger touch target
+                    child: const Icon(
+                      Icons.more_vert,
+                      size: 20,
+                      color: Colors.grey,
+                    ),
                   ),
-                  const Spacer(),
-                  const Icon(
-                    Icons.more_vert,
-                    size: 18,
-                    color: Colors.grey,
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 6), // Reduced padding
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1483,23 +1878,30 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       children: [
         Card(
           elevation: 1,
-          margin: const EdgeInsets.symmetric(vertical: 4),
+          margin: const EdgeInsets.symmetric(vertical: 2), // Reduced margin (2/3 of original 4)
           child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), // Reduced padding
+            dense: true, // Make tiles more compact
             onTap: () => _showEditTaskDialog(task),
             onLongPress: () => _showTaskOptionsMenu(task),
             leading: Checkbox(
               value: task.isCompleted,
               onChanged: (_) => _toggleTaskCompletion(task),
               activeColor: Colors.black,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
             ),
             title: Text(
               task.title,
               style: TextStyle(
                 color: Colors.black,
+                fontSize: 13, // Smaller font
                 decoration: task.isCompleted
                     ? TextDecoration.lineThrough
                     : null,
               ),
+              overflow: TextOverflow.ellipsis,
+              maxLines: 2,
             ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1510,36 +1912,41 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                       : 'Deadline: None',
                   style: TextStyle(
                     color: AppUtils.taskDeadlineColor(task.deadline),
-                    fontSize: 13,
+                    fontSize: 11, // Smaller font
                   ),
+                  overflow: TextOverflow.ellipsis,
                 ),
                 if (task.priority != null)
                   Text(
                     'Priority: ${task.priority}',
                     style: TextStyle(
                       color: AppUtils.priorityColor(task.priority),
-                      fontSize: 12,
+                      fontSize: 10,
                       fontWeight: FontWeight.w600,
                     ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 if (task.estimatedTimeMinutes != null)
                   Text(
                     'Est. time: ${_formatDuration(task.estimatedTimeMinutes)}',
                     style: TextStyle(
                       color: Colors.blue[700],
-                      fontSize: 12,
+                      fontSize: 10,
                       fontWeight: FontWeight.w600,
                     ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 if (task.description != null && task.description!.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       task.description!,
                       style: const TextStyle(
                         color: Colors.black54,
-                        fontSize: 12,
+                        fontSize: 10,
                       ),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
                     ),
                   ),
               ],
@@ -1547,18 +1954,19 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             trailing: task.priority != null
                 ? Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                      horizontal: 6, // Reduced padding
+                      vertical: 3,
                     ),
                     decoration: BoxDecoration(
                       color: AppUtils.priorityColor(task.priority).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       task.priority!,
                       style: TextStyle(
                         color: AppUtils.priorityColor(task.priority),
                         fontWeight: FontWeight.bold,
+                        fontSize: 11, // Smaller font
                       ),
                     ),
                   )
@@ -1567,7 +1975,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         ),
         if (task.subtasks != null && task.subtasks!.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(left: 16, bottom: 4),
+            padding: const EdgeInsets.only(left: 12, bottom: 2), // Reduced padding
             child: Column(
               children: task.subtasks!.map(_buildSubtaskTile).toList(),
             ),
@@ -1579,21 +1987,27 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   Widget _buildSubtaskTile(Task subtask) {
     return Card(
       elevation: 0.5,
-      margin: const EdgeInsets.symmetric(vertical: 2),
+      margin: const EdgeInsets.symmetric(vertical: 1.5), // Reduced margin
       color: Colors.grey[50],
       child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1), // Reduced padding
+        dense: true,
         leading: Checkbox(
           value: subtask.isCompleted,
           onChanged: (_) => _toggleTaskCompletion(subtask),
           activeColor: Colors.black,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
         ),
         title: Text(
           subtask.title,
           style: TextStyle(
             color: Colors.black,
             decoration: subtask.isCompleted ? TextDecoration.lineThrough : null,
-            fontSize: 14,
+            fontSize: 12, // Smaller font
           ),
+          overflow: TextOverflow.ellipsis,
+          maxLines: 2,
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1604,41 +2018,44 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                   : 'Deadline: None',
               style: TextStyle(
                 color: AppUtils.taskDeadlineColor(subtask.deadline),
-                fontSize: 12,
+                fontSize: 10,
               ),
+              overflow: TextOverflow.ellipsis,
             ),
             if (subtask.priority != null)
               Text(
                 'Priority: ${subtask.priority}',
                 style: TextStyle(
                   color: AppUtils.priorityColor(subtask.priority),
-                  fontSize: 11,
+                  fontSize: 9,
                   fontWeight: FontWeight.w600,
                 ),
+                overflow: TextOverflow.ellipsis,
               ),
             if (subtask.estimatedTimeMinutes != null)
               Text(
                 'Est. time: ${_formatDuration(subtask.estimatedTimeMinutes)}',
                 style: TextStyle(
                   color: Colors.blue[700],
-                  fontSize: 11,
+                  fontSize: 9,
                   fontWeight: FontWeight.w600,
                 ),
+                overflow: TextOverflow.ellipsis,
               ),
           ],
         ),
         trailing: subtask.priority != null
             ? Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2), // Reduced padding
                 decoration: BoxDecoration(
                   color: AppUtils.priorityColor(subtask.priority).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
                   subtask.priority!,
                   style: TextStyle(
                     color: AppUtils.priorityColor(subtask.priority),
-                    fontSize: 12,
+                    fontSize: 10,
                   ),
                 ),
               )
@@ -1677,16 +2094,26 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Event'),
-        content: const Text('Are you sure you want to delete this event?'),
+        contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        title: const Text('Delete Event', style: TextStyle(fontSize: 16)),
+        content: const Text('Are you sure you want to delete this event?', style: TextStyle(fontSize: 13)),
         actions: [
           TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 32),
+            ),
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text('Cancel', style: TextStyle(fontSize: 13)),
           ),
           TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 32),
+            ),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+            child: const Text('Delete', style: TextStyle(color: Colors.red, fontSize: 13)),
           ),
         ],
       ),
@@ -1739,7 +2166,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.blue.shade100, width: 1),
       ),
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10), // Reduced padding
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1747,32 +2174,41 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             'Events',
             style: TextStyle(
               fontWeight: FontWeight.bold,
-              fontSize: 16,
+              fontSize: 14, // Smaller font
               color: Colors.blue,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6), // Reduced spacing
           if (sortedEvents.isEmpty)
             const Padding(
-              padding: EdgeInsets.all(8.0),
-              child: Text('No events', style: TextStyle(color: Colors.black54)),
+              padding: EdgeInsets.all(6.0),
+              child: Text('No events', style: TextStyle(color: Colors.black54, fontSize: 12)),
             )
           else
             ...sortedEvents.map(
               (event) => Card(
                 key: ValueKey('event_${event.title}_${event.startTime?.millisecondsSinceEpoch ?? 0}_${event.endTime?.millisecondsSinceEpoch ?? 0}'),
                 elevation: 1,
-                margin: const EdgeInsets.symmetric(vertical: 4),
+                margin: const EdgeInsets.symmetric(vertical: 2), // Reduced margin
                 child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), // Reduced padding
+                  dense: true,
                   onTap: () => _showEditEventDialog(event),
                   onLongPress: () => _confirmDeleteEvent(event),
-                  leading: Icon(Icons.event, color: AppUtils.eventStatusColor(event.status)),
+                  leading: Icon(
+                    Icons.event,
+                    color: AppUtils.eventStatusColor(event.status),
+                    size: 20, // Smaller icon
+                  ),
                   title: Text(
                     event.title,
                     style: const TextStyle(
                       color: Colors.black,
                       fontWeight: FontWeight.w500,
+                      fontSize: 13, // Smaller font
                     ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
                   ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1781,15 +2217,17 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                         'When: ${event.timeRangeDisplay}',
                         style: TextStyle(
                           color: AppUtils.eventDeadlineColor(event.referenceEnd),
-                          fontSize: 13,
+                          fontSize: 11, // Smaller font
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                       Text(
                         'Section: ${event.section} | Notification: ${event.notificationEnabled ? "On" : "Off"}',
                         style: const TextStyle(
                           color: Colors.black54,
-                          fontSize: 12,
+                          fontSize: 10, // Smaller font
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
