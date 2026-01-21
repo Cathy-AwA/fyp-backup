@@ -1,0 +1,14 @@
+{
+	"folders": [
+		{
+			"path": "../../.."
+		},
+		{
+			"path": "../../../../get-refresh-token"
+		},
+		{
+			"path": "../../../../gmail-import-fn"
+		}
+	],
+	"settings": {}
+}
