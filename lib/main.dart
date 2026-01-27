@@ -3,9 +3,15 @@ import 'pages/login_page.dart';
 import 'services/auth_service.dart';
 import 'pages/view_task_page.dart';
 import 'services/notification_service.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialize timezone
+  tzdata.initializeTimeZones();
+  tz.setLocalLocation(tz.getLocation('America/Detroit'));
 
   // Initialize notifications early (non-critical)
   try {

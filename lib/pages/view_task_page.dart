@@ -169,6 +169,9 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         _isLoadingData = false;
       });
       debugPrint('ViewTaskPage: Data initialization completed successfully');
+
+      // Re-schedule all notifications after loading data
+      await _rescheduleAllNotifications();
     } on TimeoutException catch (e) {
       debugPrint('=== TIMEOUT ERROR LOADING DATA ===');
       debugPrint('Error: $e');
@@ -283,15 +286,31 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     final storedTask = task.copyWith(id: insertedId);
     final clones = await TaskDao.syncRecurrence(storedTask);
 
-    // Schedule notification if enabled
+    // Schedule notification with error handling
     if (storedTask.notificationTime != null && storedTask.deadline != null) {
-      await _scheduleTaskNotification(storedTask);
+      try {
+        await _scheduleTaskNotification(storedTask);
+      } catch (e) {
+        debugPrint('Error scheduling task notification: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('Task created but notification failed'),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      }
     }
 
     // Schedule notifications for recurring task clones
     for (final clone in clones) {
       if (clone.notificationTime != null && clone.deadline != null) {
-        await _scheduleTaskNotification(clone);
+        try {
+          await _scheduleTaskNotification(clone);
+        } catch (e) {
+          debugPrint('Error scheduling clone task notification: $e');
+        }
       }
     }
 
@@ -318,8 +337,22 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     if (task.id != null) {
       await NotificationService().cancelNotification(task.id!);
     }
+
+    // Schedule notification with error handling
     if (task.notificationTime != null && task.deadline != null) {
-      await _scheduleTaskNotification(task);
+      try {
+        await _scheduleTaskNotification(task);
+      } catch (e) {
+        debugPrint('Error scheduling task notification: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('Failed to set task notification'),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      }
     }
 
     // Schedule notifications for recurring task clones
@@ -328,7 +361,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         await NotificationService().cancelNotification(clone.id!);
       }
       if (clone.notificationTime != null && clone.deadline != null) {
-        await _scheduleTaskNotification(clone);
+        try {
+          await _scheduleTaskNotification(clone);
+        } catch (e) {
+          debugPrint('Error scheduling clone task notification: $e');
+        }
       }
     }
 
@@ -364,15 +401,31 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     final storedEvent = event.copyWith(id: insertedId);
     final clones = await EventDao.syncRecurrence(storedEvent);
 
-    // Schedule notification if enabled
+    // Schedule notification with error handling
     if (storedEvent.notificationEnabled && storedEvent.startTime != null) {
-      await _scheduleEventNotification(storedEvent);
+      try {
+        await _scheduleEventNotification(storedEvent);
+      } catch (e) {
+        debugPrint('Error scheduling event notification: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('Event created but notification failed'),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      }
     }
 
     // Schedule notifications for recurring event clones
     for (final clone in clones) {
       if (clone.notificationEnabled && clone.startTime != null) {
-        await _scheduleEventNotification(clone);
+        try {
+          await _scheduleEventNotification(clone);
+        } catch (e) {
+          debugPrint('Error scheduling clone event notification: $e');
+        }
       }
     }
 
@@ -399,8 +452,22 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     if (event.id != null) {
       await NotificationService().cancelNotification(event.id!);
     }
+
+    // Schedule notification with error handling
     if (event.notificationEnabled && event.startTime != null) {
-      await _scheduleEventNotification(event);
+      try {
+        await _scheduleEventNotification(event);
+      } catch (e) {
+        debugPrint('Error scheduling event notification: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('Failed to set event notification'),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      }
     }
 
     // Schedule notifications for recurring event clones
@@ -409,7 +476,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         await NotificationService().cancelNotification(clone.id!);
       }
       if (clone.notificationEnabled && clone.startTime != null) {
-        await _scheduleEventNotification(clone);
+        try {
+          await _scheduleEventNotification(clone);
+        } catch (e) {
+          debugPrint('Error scheduling clone event notification: $e');
+        }
       }
     }
 
@@ -1356,7 +1427,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
           ],
         ),
       ),
-      bottomNavigationBar: _buildBottomNavigation(context),
+      bottomNavigationBar: _buildBottomNavigation(),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showAddDialog(context),
         backgroundColor: const Color.fromARGB(255, 67, 195, 144),
@@ -1936,6 +2007,26 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
+                if (task.notificationTime != null)
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.notifications_active,
+                        size: 12,
+                        color: Colors.green[700],
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Reminder set',
+                        style: TextStyle(
+                          color: Colors.green[700],
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 if (task.description != null && task.description!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
@@ -2221,13 +2312,57 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
-                      Text(
-                        'Section: ${event.section} | Notification: ${event.notificationEnabled ? "On" : "Off"}',
-                        style: const TextStyle(
-                          color: Colors.black54,
-                          fontSize: 10, // Smaller font
-                        ),
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Section: ${event.section}',
+                              style: const TextStyle(
+                                color: Colors.black54,
+                                fontSize: 10, // Smaller font
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          if (event.notificationEnabled)
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.notifications_active,
+                                  size: 12,
+                                  color: Colors.green[700],
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  'On',
+                                  style: TextStyle(
+                                    color: Colors.green[700],
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.notifications_off,
+                                  size: 12,
+                                  color: Colors.grey[600],
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  'Off',
+                                  style: TextStyle(
+                                    color: Colors.grey[600],
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
                       ),
                     ],
                   ),
@@ -2239,7 +2374,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     );
   }
 
-  Widget _buildBottomNavigation(BuildContext context) {
+  Widget _buildBottomNavigation() {
     return AppBottomNavigationBar(
       currentPage: NavigationPage.viewTasks,
       onQuickInputTap: _navigateToInputPage,
@@ -2273,17 +2408,41 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     if (task.id == null || task.notificationTime == null) return;
 
     final notificationTime = task.notificationTime!;
-    // Only schedule if notification time is in the future
-    if (notificationTime.isBefore(DateTime.now())) return;
+    final now = DateTime.now();
 
-    await NotificationService().scheduleTaskNotification(
-      id: task.id!,
-      title: 'Task Reminder: ${task.title}',
-      body: task.deadline != null
-          ? 'Deadline: ${AppUtils.formatDateTime(task.deadline!)}'
-          : 'Task scheduled',
-      scheduledDate: notificationTime,
-    );
+    // Add 5-second buffer for processing time
+    if (notificationTime.isBefore(now.subtract(const Duration(seconds: 5)))) {
+      debugPrint('Notification time is in the past - skipping (Task ID: ${task.id})');
+      return;
+    }
+
+    debugPrint('=== Scheduling Task Notification ===');
+    debugPrint('Task ID: ${task.id}');
+    debugPrint('Task Title: ${task.title}');
+    debugPrint('Notification Time: ${notificationTime.toIso8601String()}');
+    debugPrint('Current Time: ${now.toIso8601String()}');
+    debugPrint('Difference: ${notificationTime.difference(now).inMinutes} minutes');
+
+    // Check permission
+    final hasPermission = await NotificationService().hasNotificationPermission();
+    if (!hasPermission && mounted) {
+      debugPrint('⚠ Warning: Notification permission not granted for Task ${task.id}');
+      return;
+    }
+
+    try {
+      await NotificationService().scheduleTaskNotification(
+        id: task.id!,
+        title: 'Task Reminder: ${task.title}',
+        body: task.deadline != null
+            ? 'Deadline: ${AppUtils.formatDateTime(task.deadline!)}'
+            : 'Task scheduled',
+        scheduledDate: notificationTime,
+      );
+    } catch (e, stackTrace) {
+      debugPrint('✗ Error scheduling notification for Task ${task.id}: $e');
+      debugPrint('Stack trace: $stackTrace');
+    }
   }
 
   /// Helper method to schedule event notifications
@@ -2292,15 +2451,82 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
 
     // Schedule notification 15 minutes before event start
     final notificationTime = event.startTime!.subtract(const Duration(minutes: 15));
+    final now = DateTime.now();
 
-    // Only schedule if notification time is in the future
-    if (notificationTime.isBefore(DateTime.now())) return;
+    // Add 5-second buffer for processing time
+    if (notificationTime.isBefore(now.subtract(const Duration(seconds: 5)))) {
+      debugPrint('Notification time is in the past - skipping (Event ID: ${event.id})');
+      return;
+    }
 
-    await NotificationService().scheduleEventNotification(
-      id: event.id!,
-      title: 'Event Reminder: ${event.title}',
-      body: 'Starting at ${AppUtils.formatDateTime(event.startTime!)}',
-      scheduledDate: notificationTime,
-    );
+    debugPrint('=== Scheduling Event Notification ===');
+    debugPrint('Event ID: ${event.id}');
+    debugPrint('Event Title: ${event.title}');
+    debugPrint('Notification Time: ${notificationTime.toIso8601String()}');
+    debugPrint('Current Time: ${now.toIso8601String()}');
+    debugPrint('Difference: ${notificationTime.difference(now).inMinutes} minutes');
+
+    // Check permission
+    final hasPermission = await NotificationService().hasNotificationPermission();
+    if (!hasPermission && mounted) {
+      debugPrint('⚠ Warning: Notification permission not granted for Event ${event.id}');
+      return;
+    }
+
+    try {
+      await NotificationService().scheduleEventNotification(
+        id: event.id!,
+        title: 'Event Reminder: ${event.title}',
+        body: 'Starting at ${AppUtils.formatDateTime(event.startTime!)}',
+        scheduledDate: notificationTime,
+      );
+    } catch (e, stackTrace) {
+      debugPrint('✗ Error scheduling notification for Event ${event.id}: $e');
+      debugPrint('Stack trace: $stackTrace');
+    }
+  }
+
+  /// Re-schedule all pending notifications on app start
+  Future<void> _rescheduleAllNotifications() async {
+    debugPrint('=== Re-scheduling notifications on app start ===');
+
+    int scheduledCount = 0;
+    final now = DateTime.now();
+
+    try {
+      // Re-schedule task notifications
+      for (final task in _tasks) {
+        if (task.notificationTime != null &&
+            !task.isCompleted &&
+            task.notificationTime!.isAfter(now.subtract(const Duration(seconds: 5)))) {
+          await _scheduleTaskNotification(task);
+          scheduledCount++;
+        }
+      }
+
+      // Re-schedule event notifications
+      for (final event in _events) {
+        if (event.notificationEnabled && event.startTime != null) {
+          final notificationTime = event.startTime!.subtract(const Duration(minutes: 15));
+          if (notificationTime.isAfter(now.subtract(const Duration(seconds: 5)))) {
+            await _scheduleEventNotification(event);
+            scheduledCount++;
+          }
+        }
+      }
+
+      debugPrint('✓ Re-scheduled $scheduledCount notifications');
+
+      // Verify by checking pending notifications
+      final pending = await NotificationService().getPendingNotifications();
+      debugPrint('Total pending notifications in system: ${pending.length}');
+
+      if (pending.length != scheduledCount) {
+        debugPrint('⚠ Warning: Expected $scheduledCount notifications, but system has ${pending.length}');
+      }
+    } catch (e, stackTrace) {
+      debugPrint('✗ Error re-scheduling notifications: $e');
+      debugPrint('Stack trace: $stackTrace');
+    }
   }
 }

@@ -251,31 +251,79 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
               ListTile(
                 leading: const Icon(Icons.notifications, color: Colors.green),
                 title: const Text('At deadline'),
+                subtitle: Text(
+                  'Notify on ${_selectedDeadline!.month}/${_selectedDeadline!.day} at ${_selectedDeadline!.hour}:${_selectedDeadline!.minute.toString().padLeft(2, '0')}',
+                  style: const TextStyle(fontSize: 12),
+                ),
                 onTap: () {
                   setState(() {
                     _notificationTime = _selectedDeadline;
                   });
                   Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Notification set for deadline time'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.notifications, color: Colors.orange),
                 title: const Text('1 hour before'),
+                subtitle: _selectedDeadline!.subtract(const Duration(hours: 1)).isAfter(DateTime.now())
+                    ? Text(
+                        'Notify 1 hour before deadline',
+                        style: const TextStyle(fontSize: 12),
+                      )
+                    : const Text(
+                        'Time has passed',
+                        style: TextStyle(fontSize: 12, color: Colors.red),
+                      ),
+                enabled: _selectedDeadline!.subtract(const Duration(hours: 1)).isAfter(DateTime.now()),
                 onTap: () {
-                  setState(() {
-                    _notificationTime = _selectedDeadline!.subtract(const Duration(hours: 1));
-                  });
-                  Navigator.pop(context);
+                  final notifyTime = _selectedDeadline!.subtract(const Duration(hours: 1));
+                  if (notifyTime.isAfter(DateTime.now())) {
+                    setState(() {
+                      _notificationTime = notifyTime;
+                    });
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Notification set for 1 hour before deadline'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  }
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.notifications, color: Colors.blue),
                 title: const Text('1 day before'),
+                subtitle: _selectedDeadline!.subtract(const Duration(days: 1)).isAfter(DateTime.now())
+                    ? Text(
+                        'Notify 1 day before deadline',
+                        style: const TextStyle(fontSize: 12),
+                      )
+                    : const Text(
+                        'Time has passed',
+                        style: TextStyle(fontSize: 12, color: Colors.red),
+                      ),
+                enabled: _selectedDeadline!.subtract(const Duration(days: 1)).isAfter(DateTime.now()),
                 onTap: () {
-                  setState(() {
-                    _notificationTime = _selectedDeadline!.subtract(const Duration(days: 1));
-                  });
-                  Navigator.pop(context);
+                  final notifyTime = _selectedDeadline!.subtract(const Duration(days: 1));
+                  if (notifyTime.isAfter(DateTime.now())) {
+                    setState(() {
+                      _notificationTime = notifyTime;
+                    });
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Notification set for 1 day before deadline'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  }
                 },
               ),
             ] else
@@ -287,11 +335,21 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
               ListTile(
                 leading: const Icon(Icons.clear, color: Colors.red),
                 title: const Text('Clear notification'),
+                subtitle: Text(
+                  'Currently set for ${_notificationTime!.month}/${_notificationTime!.day} at ${_notificationTime!.hour}:${_notificationTime!.minute.toString().padLeft(2, '0')}',
+                  style: const TextStyle(fontSize: 12),
+                ),
                 onTap: () {
                   setState(() {
                     _notificationTime = null;
                   });
                   Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Notification cleared'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
                 },
               ),
           ],

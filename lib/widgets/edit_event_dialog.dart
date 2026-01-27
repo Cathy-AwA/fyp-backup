@@ -495,6 +495,30 @@ class _EditEventDialogState extends State<EditEventDialog> {
               setState(() {
                 _notificationEnabled = !_notificationEnabled;
               });
+
+              // Show feedback to user
+              if (_notificationEnabled && _selectedStartDate != null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Notification enabled (15 min before event)'),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              } else if (!_notificationEnabled) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Notification disabled'),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please set event date first'),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              }
             },
           ),
         ],
