@@ -33,7 +33,6 @@ class _AddEventDialogState extends State<AddEventDialog> {
   late List<String> _sections;
   String? _validationMessage;
   bool _isAllDay = false;
-  bool _showEndDateSection = false;
 
   // Repeat functionality
   String _repeatType = 'None';
@@ -153,10 +152,8 @@ class _AddEventDialogState extends State<AddEventDialog> {
                           onDateChanged: (date) {
                             setState(() {
                               _selectedStartDate = normalizeDate(date);
-                              // Auto-set end date to same as start if not set or if end date is before new start date
-                              if (_selectedEndDate == null || _selectedEndDate!.isBefore(_selectedStartDate!)) {
-                                _selectedEndDate = normalizeDate(date);
-                              }
+                              // Auto-set end date to same as start date (single-day events only)
+                              _selectedEndDate = normalizeDate(date);
                             });
                             setModalState(() {});
                           },
@@ -185,81 +182,37 @@ class _AddEventDialogState extends State<AddEventDialog> {
                           ),
                         ],
 
-                        const Divider(height: 32),
-
-                        // End Date Section Header with Expand/Collapse
-                        ListTile(
-                          contentPadding: const EdgeInsets.symmetric(vertical: 8.0),
-                          title: const Text(
-                            'End Date',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                          ),
-                          subtitle: !_showEndDateSection && _selectedEndDate != null
-                              ? Text(
-                                  '${_selectedEndDate!.month}/${_selectedEndDate!.day}/${_selectedEndDate!.year}${!_isAllDay && _selectedEndTime != null
-                                    ? ' ${_selectedEndTime!.format(context)}'
-                                    : ''}',
-                                  style: const TextStyle(fontSize: 14),
-                                )
-                              : null,
-                          trailing: IconButton(
-                            icon: Icon(_showEndDateSection ? Icons.expand_less : Icons.expand_more),
-                            onPressed: () {
-                              setModalState(() {
-                                _showEndDateSection = !_showEndDateSection;
-                              });
-                            },
-                          ),
-                          onTap: () {
-                            setModalState(() {
-                              _showEndDateSection = !_showEndDateSection;
-                            });
-                          },
-                        ),
-
-                        // End Date Calendar and Time (collapsible)
-                        if (_showEndDateSection) ...[
-                          CalendarDatePicker(
-                            initialDate: () {
-                              // Ensure initial date is valid and normalized
-                              final startDate = normalizeDate(_selectedStartDate ?? DateTime.now());
-                              final endDate = normalizeDate(_selectedEndDate ?? startDate);
-                              // If end date is before start date, use start date
-                              return endDate.isBefore(startDate) ? startDate : endDate;
-                            }(),
-                            firstDate: normalizeDate(_selectedStartDate ?? DateTime.now().subtract(const Duration(days: 365))),
-                            lastDate: normalizeDate(DateTime(DateTime.now().year + 5, 12, 31)),
-                            onDateChanged: (date) {
-                              setState(() => _selectedEndDate = normalizeDate(date));
-                              setModalState(() {});
-                            },
-                          ),
-
-                          // End Time (if not all-day)
-                          if (!_isAllDay) ...[
-                            const SizedBox(height: 16),
-                            ListTile(
-                              leading: const Icon(Icons.access_time),
-                              title: const Text('End Time'),
-                              trailing: Text(
-                                _selectedEndTime?.format(context) ?? 'Not set',
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-                              ),
-                              onTap: () async {
-                                final time = await showTimePicker(
-                                  context: context,
-                                  initialTime: _selectedEndTime ??
-                                      (_selectedStartTime != null
-                                        ? TimeOfDay(hour: (_selectedStartTime!.hour + 1) % 24, minute: _selectedStartTime!.minute)
-                                        : TimeOfDay.now()),
-                                );
-                                if (time != null) {
-                                  setState(() => _selectedEndTime = time);
-                                  setModalState(() {});
-                                }
-                              },
+                        // End Time (if not all-day) - removed end date picker, events are now single-day only
+                        if (!_isAllDay) ...[
+                          const Divider(height: 32),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8.0),
+                            child: Text(
+                              'End Time (same day)',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                             ),
-                          ],
+                          ),
+                          ListTile(
+                            leading: const Icon(Icons.access_time),
+                            title: const Text('End Time'),
+                            trailing: Text(
+                              _selectedEndTime?.format(context) ?? 'Not set',
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                            ),
+                            onTap: () async {
+                              final time = await showTimePicker(
+                                context: context,
+                                initialTime: _selectedEndTime ??
+                                    (_selectedStartTime != null
+                                      ? TimeOfDay(hour: (_selectedStartTime!.hour + 1) % 24, minute: _selectedStartTime!.minute)
+                                      : TimeOfDay.now()),
+                              );
+                              if (time != null) {
+                                setState(() => _selectedEndTime = time);
+                                setModalState(() {});
+                              }
+                            },
+                          ),
                         ],
                         const SizedBox(height: 16),
                       ],
@@ -334,17 +287,20 @@ class _AddEventDialogState extends State<AddEventDialog> {
       return;
     }
 
-    if (_selectedStartDate == null || _selectedEndDate == null) {
-      setState(() => _validationMessage = 'Please set both start and end dates.');
+    if (_selectedStartDate == null) {
+      setState(() => _validationMessage = 'Please set the event date.');
       return;
     }
+
+    // Enforce single-day events: end date must equal start date
+    _selectedEndDate = _selectedStartDate;
 
     // Build DateTime objects
     DateTime startDateTime;
     DateTime endDateTime;
 
     if (_isAllDay || (_selectedStartTime == null && _selectedEndTime == null)) {
-      // All-day event: start at 00:00, end at 23:59
+      // All-day event: start at 00:00, end at 23:59 on the SAME day
       startDateTime = DateTime(
         _selectedStartDate!.year,
         _selectedStartDate!.month,
@@ -353,14 +309,14 @@ class _AddEventDialogState extends State<AddEventDialog> {
         0,
       );
       endDateTime = DateTime(
-        _selectedEndDate!.year,
-        _selectedEndDate!.month,
-        _selectedEndDate!.day,
+        _selectedStartDate!.year,
+        _selectedStartDate!.month,
+        _selectedStartDate!.day,
         23,
         59,
       );
     } else {
-      // Timed event
+      // Timed event - must be on same day
       final startTime = _selectedStartTime ?? const TimeOfDay(hour: 9, minute: 0);
       final endTime = _selectedEndTime ?? const TimeOfDay(hour: 10, minute: 0);
 
@@ -372,9 +328,9 @@ class _AddEventDialogState extends State<AddEventDialog> {
         startTime.minute,
       );
       endDateTime = DateTime(
-        _selectedEndDate!.year,
-        _selectedEndDate!.month,
-        _selectedEndDate!.day,
+        _selectedStartDate!.year,
+        _selectedStartDate!.month,
+        _selectedStartDate!.day,
         endTime.hour,
         endTime.minute,
       );
@@ -661,12 +617,13 @@ class _AddEventDialogState extends State<AddEventDialog> {
                     controller: scrollController,
                     children: [
                       _buildRepeatOption('None', Icons.block, setModalState),
-                      _buildRepeatOption('Daily', Icons.today, setModalState),
                       _buildRepeatOption('Weekly', Icons.view_week, setModalState),
-                      _buildRepeatOption('Weekday', Icons.work, setModalState),
-                      _buildRepeatOption('Weekend', Icons.weekend, setModalState),
-                      _buildRepeatOption('Monthly', Icons.calendar_month, setModalState),
-                      _buildRepeatOption('Custom', Icons.tune, setModalState),
+                      // Daily, Monthly, Yearly, Weekday, Weekend, and Custom repeat types temporarily disabled
+                      // _buildRepeatOption('Daily', Icons.today, setModalState),
+                      // _buildRepeatOption('Weekday', Icons.work, setModalState),
+                      // _buildRepeatOption('Weekend', Icons.weekend, setModalState),
+                      // _buildRepeatOption('Monthly', Icons.calendar_month, setModalState),
+                      // _buildRepeatOption('Custom', Icons.tune, setModalState),
                       const Divider(),
                       if (_repeatType != 'None') ...[
                         ListTile(

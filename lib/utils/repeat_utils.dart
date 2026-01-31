@@ -136,47 +136,24 @@ class RepeatUtils {
   }
 
   /// Generates occurrences for weekly repeats with specified days of week.
-  /// Much more efficient than day-by-day iteration.
+  /// Uses day-by-day iteration to handle all edge cases correctly.
   static List<DateTime> _generateWeekly(
     DateTime start,
     DateTime end,
     Set<int> allowedDays,
   ) {
     final occurrences = <DateTime>[];
+    DateTime current = start;
 
-    // Get the start of the week (Monday) for the start date
-    final startWeekday = start.weekday;
-    final startOfWeek = start.subtract(Duration(days: startWeekday - 1));
-
-    // For each week, check which days fall within our range
-    var weekStart = startOfWeek;
-    while (weekStart.isBefore(end.add(const Duration(days: 7)))) {
-      // For each selected day of the week
-      for (final dayOfWeek in allowedDays) {
-        // Calculate the actual date for this day in this week
-        final dayDate = DateTime(
-          weekStart.year,
-          weekStart.month,
-          weekStart.day,
-          start.hour,
-          start.minute,
-          start.second,
-          start.millisecond,
-          start.microsecond,
-        ).add(Duration(days: dayOfWeek - 1));
-
-        // Only include if it's within our date range
-        if (!dayDate.isBefore(start) && !dayDate.isAfter(end)) {
-          occurrences.add(dayDate);
-        }
+    // Iterate through each day in the date range
+    while (current.isBefore(end) || current.isAtSameMomentAs(end)) {
+      // Check if current day's weekday is in the selected days
+      if (allowedDays.contains(current.weekday)) {
+        occurrences.add(current);
       }
-
-      // Move to next week
-      weekStart = weekStart.add(const Duration(days: 7));
+      // Move to next day
+      current = current.add(const Duration(days: 1));
     }
-
-    // Sort occurrences chronologically
-    occurrences.sort((a, b) => a.compareTo(b));
 
     return occurrences;
   }

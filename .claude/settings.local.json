@@ -30,7 +30,17 @@
       "Bash(timeout /t 25 /nobreak)",
       "Bash(dart:*)",
       "Bash(del test_repeat.dart test_repeat_comprehensive.dart test_all_repeats.dart)",
-      "Bash(flutter test:*)"
+      "Bash(flutter test:*)",
+      "Bash(test:*)",
+      "Bash(openspec new:*)",
+      "Bash(openspec status:*)",
+      "Bash(openspec instructions proposal:*)",
+      "Bash(openspec instructions design:*)",
+      "Bash(find:*)",
+      "Bash(openspec instructions specs:*)",
+      "Bash(openspec instructions tasks:*)",
+      "Bash(openspec instructions apply:*)",
+      "Bash(openspec list:*)"
     ],
     "deny": [],
     "ask": []

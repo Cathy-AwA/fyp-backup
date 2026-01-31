@@ -13,8 +13,8 @@ class ViewEventPage extends StatefulWidget {
   final String currentListName;
   final List<String> sections;
   final ValueChanged<String> onSectionCreated;
-  final Function(Event) onEventAdded;
-  final Function(Event)? onEventUpdated;
+  final Future<void> Function(Event) onEventAdded;
+  final Future<void> Function(Event)? onEventUpdated;
   final Function(Event)? onEventDeleted;
 
   const ViewEventPage({
@@ -217,7 +217,7 @@ class _ViewEventPageState extends State<ViewEventPage> {
 
           // Notify parent to update event in database and regenerate recurring events
           if (widget.onEventUpdated != null) {
-            widget.onEventUpdated!(eventWithId);
+            await widget.onEventUpdated!(eventWithId);
           }
 
           // Reload all events to include the regenerated recurring instances
@@ -304,7 +304,7 @@ class _ViewEventPageState extends State<ViewEventPage> {
         },
         onEventAdded: (event) async {
           // Notify parent to save event to database and generate recurring events
-          widget.onEventAdded(event);
+          await widget.onEventAdded(event);
 
           // Reload all events to include the generated recurring instances
           await _reloadEvents();

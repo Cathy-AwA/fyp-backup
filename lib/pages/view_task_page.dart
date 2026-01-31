@@ -707,11 +707,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
               _ensureSectionExists(section, listName: _activeList);
             });
           },
-          onEventAdded: (event) {
-            _addEvent(event);
+          onEventAdded: (event) async {
+            await _addEvent(event);
           },
-          onEventUpdated: (event) {
-            _saveEvent(event);
+          onEventUpdated: (event) async {
+            await _saveEvent(event);
           },
           onEventDeleted: (event) {
             setState(() {
@@ -2178,12 +2178,12 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             _ensureSectionExists(section, listName: _activeList);
           });
         },
-        onEventUpdated: (updatedEvent) {
+        onEventUpdated: (updatedEvent) async {
           final persistedEvent = updatedEvent.copyWith(
             id: event.id,
             listName: event.listName,
           );
-          _saveEvent(persistedEvent);
+          await _saveEvent(persistedEvent);
         },
       ),
     );
@@ -2403,7 +2403,7 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       context: context,
       builder: (context) => AddTaskDialog(
         onTaskAdded: _addTask,
-        onEventAdded: _addEvent,
+        onEventAdded: (event) async => await _addEvent(event),
         currentListName: _activeList,
         availableSections: List<String>.from(_sections),
         onSectionCreated: (section) {
