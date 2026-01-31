@@ -79,6 +79,11 @@ class _AddEventDialogState extends State<AddEventDialog> {
   Future<void> _showDateTimePickerSheet() async {
     if (!mounted) return;
 
+    // Helper to normalize dates to midnight (avoid time shifts)
+    DateTime normalizeDate(DateTime date) {
+      return DateTime(date.year, date.month, date.day);
+    }
+
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -142,15 +147,15 @@ class _AddEventDialogState extends State<AddEventDialog> {
                           ),
                         ),
                         CalendarDatePicker(
-                          initialDate: _selectedStartDate ?? DateTime.now(),
-                          firstDate: DateTime.now().subtract(const Duration(days: 365)),
-                          lastDate: DateTime(DateTime.now().year + 5),
+                          initialDate: normalizeDate(_selectedStartDate ?? DateTime.now()),
+                          firstDate: normalizeDate(DateTime.now().subtract(const Duration(days: 365))),
+                          lastDate: normalizeDate(DateTime(DateTime.now().year + 5, 12, 31)),
                           onDateChanged: (date) {
                             setState(() {
-                              _selectedStartDate = date;
+                              _selectedStartDate = normalizeDate(date);
                               // Auto-set end date to same as start if not set or if end date is before new start date
-                              if (_selectedEndDate == null || _selectedEndDate!.isBefore(date)) {
-                                _selectedEndDate = date;
+                              if (_selectedEndDate == null || _selectedEndDate!.isBefore(_selectedStartDate!)) {
+                                _selectedEndDate = normalizeDate(date);
                               }
                             });
                             setModalState(() {});
@@ -191,10 +196,9 @@ class _AddEventDialogState extends State<AddEventDialog> {
                           ),
                           subtitle: !_showEndDateSection && _selectedEndDate != null
                               ? Text(
-                                  '${_selectedEndDate!.month}/${_selectedEndDate!.day}/${_selectedEndDate!.year}' +
-                                  (!_isAllDay && _selectedEndTime != null
+                                  '${_selectedEndDate!.month}/${_selectedEndDate!.day}/${_selectedEndDate!.year}${!_isAllDay && _selectedEndTime != null
                                     ? ' ${_selectedEndTime!.format(context)}'
-                                    : ''),
+                                    : ''}',
                                   style: const TextStyle(fontSize: 14),
                                 )
                               : null,
@@ -217,16 +221,16 @@ class _AddEventDialogState extends State<AddEventDialog> {
                         if (_showEndDateSection) ...[
                           CalendarDatePicker(
                             initialDate: () {
-                              // Ensure initial date is valid
-                              final startDate = _selectedStartDate ?? DateTime.now();
-                              final endDate = _selectedEndDate ?? startDate;
+                              // Ensure initial date is valid and normalized
+                              final startDate = normalizeDate(_selectedStartDate ?? DateTime.now());
+                              final endDate = normalizeDate(_selectedEndDate ?? startDate);
                               // If end date is before start date, use start date
                               return endDate.isBefore(startDate) ? startDate : endDate;
                             }(),
-                            firstDate: _selectedStartDate ?? DateTime.now().subtract(const Duration(days: 365)),
-                            lastDate: DateTime(DateTime.now().year + 5),
+                            firstDate: normalizeDate(_selectedStartDate ?? DateTime.now().subtract(const Duration(days: 365))),
+                            lastDate: normalizeDate(DateTime(DateTime.now().year + 5, 12, 31)),
                             onDateChanged: (date) {
-                              setState(() => _selectedEndDate = date);
+                              setState(() => _selectedEndDate = normalizeDate(date));
                               setModalState(() {});
                             },
                           ),
@@ -409,6 +413,14 @@ class _AddEventDialogState extends State<AddEventDialog> {
       repeatUnit: _repeatType == 'Custom' ? _customUnit : null,
       repeatDaysOfWeek: _repeatType == 'Weekly' ? _selectedWeekDays.toList() : null,
     );
+
+    print('[AddEventDialog] Creating event:');
+    print('  Title: ${newEvent.title}');
+    print('  Start: ${newEvent.startTime}');
+    print('  End: ${newEvent.endTime}');
+    print('  Repeat Type: ${newEvent.repeatType}');
+    print('  Repeat End Date: ${newEvent.repeatEndDate}');
+    print('  Repeat Days of Week: ${newEvent.repeatDaysOfWeek}');
 
     widget.onEventAdded(newEvent);
     Navigator.pop(context);
@@ -625,122 +637,130 @@ class _AddEventDialogState extends State<AddEventDialog> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.7,
-        minChildSize: 0.5,
-        maxChildSize: 0.9,
-        expand: false,
-        builder: (context, scrollController) => Container(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.all(8.0),
-                child: Text(
-                  'Repeat Event',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) => DraggableScrollableSheet(
+          initialChildSize: 0.7,
+          minChildSize: 0.5,
+          maxChildSize: 0.9,
+          expand: false,
+          builder: (context, scrollController) => Container(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(8.0),
+                  child: Text(
+                    'Repeat Event',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: ListView(
-                  controller: scrollController,
-                  children: [
-                    _buildRepeatOption('None', Icons.block),
-                    _buildRepeatOption('Daily', Icons.today),
-                    _buildRepeatOption('Weekly', Icons.view_week),
-                    _buildRepeatOption('Weekday', Icons.work),
-                    _buildRepeatOption('Weekend', Icons.weekend),
-                    _buildRepeatOption('Monthly', Icons.calendar_month),
-                    _buildRepeatOption('Custom', Icons.tune),
-                    const Divider(),
-                    if (_repeatType != 'None') ...[
-                      ListTile(
-                        leading: const Icon(Icons.event_available, color: Colors.blue),
-                        title: const Text('Repeat until'),
-                        subtitle: Text(_repeatEndDate != null
-                            ? '${_repeatEndDate!.year}/${_repeatEndDate!.month}/${_repeatEndDate!.day}'
-                            : 'Forever'),
-                        trailing: const Icon(Icons.edit),
-                        onTap: _selectRepeatEndDate,
-                      ),
-                    ],
-                    if (_repeatType == 'Weekly') ...[
-                      const Padding(
-                        padding: EdgeInsets.all(16.0),
-                        child: Text('Select days of the week:', style: TextStyle(fontWeight: FontWeight.bold)),
-                      ),
-                      _buildWeekDaySelector(),
-                    ],
-                    if (_repeatType == 'Custom') ...[
-                      Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Row(
-                          children: [
-                            const Text('Every ', style: TextStyle(fontSize: 16)),
-                            SizedBox(
-                              width: 60,
-                              child: TextField(
-                                keyboardType: TextInputType.number,
-                                textAlign: TextAlign.center,
-                                decoration: const InputDecoration(
-                                  border: OutlineInputBorder(),
-                                  contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                Expanded(
+                  child: ListView(
+                    controller: scrollController,
+                    children: [
+                      _buildRepeatOption('None', Icons.block, setModalState),
+                      _buildRepeatOption('Daily', Icons.today, setModalState),
+                      _buildRepeatOption('Weekly', Icons.view_week, setModalState),
+                      _buildRepeatOption('Weekday', Icons.work, setModalState),
+                      _buildRepeatOption('Weekend', Icons.weekend, setModalState),
+                      _buildRepeatOption('Monthly', Icons.calendar_month, setModalState),
+                      _buildRepeatOption('Custom', Icons.tune, setModalState),
+                      const Divider(),
+                      if (_repeatType != 'None') ...[
+                        ListTile(
+                          leading: const Icon(Icons.event_available, color: Colors.blue),
+                          title: const Text('Repeat until'),
+                          subtitle: Text(_repeatEndDate != null
+                              ? '${_repeatEndDate!.year}/${_repeatEndDate!.month}/${_repeatEndDate!.day}'
+                              : 'Forever'),
+                          trailing: const Icon(Icons.edit),
+                          onTap: () => _selectRepeatEndDate(setModalState),
+                        ),
+                      ],
+                      if (_repeatType == 'Weekly') ...[
+                        const Padding(
+                          padding: EdgeInsets.all(16.0),
+                          child: Text('Select days of the week:', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                        _buildWeekDaySelector(setModalState),
+                      ],
+                      if (_repeatType == 'Custom') ...[
+                        Padding(
+                          padding: const EdgeInsets.all(16.0),
+                          child: Row(
+                            children: [
+                              const Text('Every ', style: TextStyle(fontSize: 16)),
+                              SizedBox(
+                                width: 60,
+                                child: TextField(
+                                  keyboardType: TextInputType.number,
+                                  textAlign: TextAlign.center,
+                                  decoration: const InputDecoration(
+                                    border: OutlineInputBorder(),
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                  ),
+                                  controller: TextEditingController(text: _customInterval.toString()),
+                                  onChanged: (value) {
+                                    final parsed = int.tryParse(value);
+                                    if (parsed != null && parsed > 0) {
+                                      setState(() {
+                                        _customInterval = parsed;
+                                      });
+                                      setModalState(() {
+                                        _customInterval = parsed;
+                                      });
+                                    }
+                                  },
                                 ),
-                                controller: TextEditingController(text: _customInterval.toString()),
+                              ),
+                              const SizedBox(width: 8),
+                              DropdownButton<String>(
+                                value: _customUnit,
+                                items: const [
+                                  DropdownMenuItem(value: 'day', child: Text('day(s)')),
+                                  DropdownMenuItem(value: 'week', child: Text('week(s)')),
+                                  DropdownMenuItem(value: 'month', child: Text('month(s)')),
+                                ],
                                 onChanged: (value) {
-                                  final parsed = int.tryParse(value);
-                                  if (parsed != null && parsed > 0) {
+                                  if (value != null) {
                                     setState(() {
-                                      _customInterval = parsed;
+                                      _customUnit = value;
+                                    });
+                                    setModalState(() {
+                                      _customUnit = value;
                                     });
                                   }
                                 },
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            DropdownButton<String>(
-                              value: _customUnit,
-                              items: const [
-                                DropdownMenuItem(value: 'day', child: Text('day(s)')),
-                                DropdownMenuItem(value: 'week', child: Text('week(s)')),
-                                DropdownMenuItem(value: 'month', child: Text('month(s)')),
-                              ],
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() {
-                                    _customUnit = value;
-                                  });
-                                }
-                              },
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color.fromARGB(255, 67, 195, 144),
-                    minimumSize: const Size(double.infinity, 48),
                   ),
-                  child: const Text('Done', style: TextStyle(color: Colors.white)),
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color.fromARGB(255, 67, 195, 144),
+                      minimumSize: const Size(double.infinity, 48),
+                    ),
+                    child: const Text('Done', style: TextStyle(color: Colors.white)),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildRepeatOption(String type, IconData icon) {
+  Widget _buildRepeatOption(String type, IconData icon, StateSetter setModalState) {
     return ListTile(
       leading: Icon(icon, color: Colors.purple),
       title: Text(type),
@@ -760,11 +780,23 @@ class _AddEventDialogState extends State<AddEventDialog> {
             _selectedWeekDays = {_selectedStartDate!.weekday};
           }
         });
+        setModalState(() {
+          _repeatType = type;
+          // Auto-select appropriate days for Weekday/Weekend
+          if (type == 'Weekday') {
+            _selectedWeekDays = {1, 2, 3, 4, 5}; // Mon-Fri
+          } else if (type == 'Weekend') {
+            _selectedWeekDays = {6, 7}; // Sat-Sun
+          } else if (type == 'Weekly' && _selectedStartDate != null) {
+            // Auto-select the day of week for the start date
+            _selectedWeekDays = {_selectedStartDate!.weekday};
+          }
+        });
       },
     );
   }
 
-  Widget _buildWeekDaySelector() {
+  Widget _buildWeekDaySelector(StateSetter setModalState) {
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -784,6 +816,13 @@ class _AddEventDialogState extends State<AddEventDialog> {
                   _selectedWeekDays.remove(dayNum);
                 }
               });
+              setModalState(() {
+                if (selected) {
+                  _selectedWeekDays.add(dayNum);
+                } else {
+                  _selectedWeekDays.remove(dayNum);
+                }
+              });
             },
             selectedColor: Colors.purple.withValues(alpha: 0.3),
           );
@@ -792,7 +831,7 @@ class _AddEventDialogState extends State<AddEventDialog> {
     );
   }
 
-  Future<void> _selectRepeatEndDate() async {
+  Future<void> _selectRepeatEndDate(StateSetter setModalState) async {
     final date = await showDatePicker(
       context: context,
       initialDate: _repeatEndDate ?? DateTime.now().add(const Duration(days: 30)),
@@ -801,6 +840,9 @@ class _AddEventDialogState extends State<AddEventDialog> {
     );
     if (date != null && mounted) {
       setState(() {
+        _repeatEndDate = date;
+      });
+      setModalState(() {
         _repeatEndDate = date;
       });
     }

@@ -21,9 +21,16 @@ class RepeatUtils {
     String? repeatUnit,
     List<int>? repeatDaysOfWeek,
   }) {
+    print('[generateOccurrences] Called with:');
+    print('  start: $start');
+    print('  repeatType: $repeatType');
+    print('  repeatEndDate: $repeatEndDate');
+    print('  repeatDaysOfWeek: $repeatDaysOfWeek');
+
     if (repeatType == null ||
         repeatType == 'None' ||
         repeatEndDate == null) {
+      print('[generateOccurrences] Returning only start date');
       return [start];
     }
 
@@ -38,37 +45,45 @@ class RepeatUtils {
       start.microsecond,
     );
 
+    print('[generateOccurrences] Aligned end date: $alignedEnd');
+
     if (!alignedEnd.isAfter(start)) {
+      print('[generateOccurrences] End date not after start, returning only start');
       return [start];
     }
 
     switch (repeatType) {
       case _typeDaily:
+        print('[generateOccurrences] Using Daily repeat');
         return _generateFixedInterval(start, alignedEnd, const Duration(days: 1));
       case _typeWeekday:
+        print('[generateOccurrences] Using Weekday repeat');
         return _generateByPredicate(
           start,
           alignedEnd,
           (date) => date.weekday >= DateTime.monday && date.weekday <= DateTime.friday,
         );
       case _typeWeekend:
+        print('[generateOccurrences] Using Weekend repeat');
         return _generateByPredicate(
           start,
           alignedEnd,
           (date) => date.weekday == DateTime.saturday || date.weekday == DateTime.sunday,
         );
       case _typeWeekly:
+        print('[generateOccurrences] Using Weekly repeat');
         final allowedDays = (repeatDaysOfWeek != null && repeatDaysOfWeek.isNotEmpty)
             ? repeatDaysOfWeek.toSet()
             : {start.weekday};
-        return _generateByPredicate(
-          start,
-          alignedEnd,
-          (date) => allowedDays.contains(date.weekday),
-        );
+        print('[generateOccurrences] Allowed days: $allowedDays');
+        final result = _generateWeekly(start, alignedEnd, allowedDays);
+        print('[generateOccurrences] Generated ${result.length} occurrences');
+        return result;
       case _typeMonthly:
+        print('[generateOccurrences] Using Monthly repeat');
         return _generateMonthly(start, alignedEnd, 1);
       case _typeCustom:
+        print('[generateOccurrences] Using Custom repeat');
         final interval = repeatInterval != null && repeatInterval > 0 ? repeatInterval : 1;
         switch (repeatUnit) {
           case 'week':
@@ -104,7 +119,11 @@ class RepeatUtils {
     DateTime end,
     bool Function(DateTime) predicate,
   ) {
-    final occurrences = <DateTime>[start];
+    final occurrences = <DateTime>[];
+    // Only include start if it matches the predicate
+    if (predicate(start)) {
+      occurrences.add(start);
+    }
     var cursor = start;
     while (true) {
       cursor = cursor.add(const Duration(days: 1));
@@ -113,6 +132,52 @@ class RepeatUtils {
         occurrences.add(cursor);
       }
     }
+    return occurrences;
+  }
+
+  /// Generates occurrences for weekly repeats with specified days of week.
+  /// Much more efficient than day-by-day iteration.
+  static List<DateTime> _generateWeekly(
+    DateTime start,
+    DateTime end,
+    Set<int> allowedDays,
+  ) {
+    final occurrences = <DateTime>[];
+
+    // Get the start of the week (Monday) for the start date
+    final startWeekday = start.weekday;
+    final startOfWeek = start.subtract(Duration(days: startWeekday - 1));
+
+    // For each week, check which days fall within our range
+    var weekStart = startOfWeek;
+    while (weekStart.isBefore(end.add(const Duration(days: 7)))) {
+      // For each selected day of the week
+      for (final dayOfWeek in allowedDays) {
+        // Calculate the actual date for this day in this week
+        final dayDate = DateTime(
+          weekStart.year,
+          weekStart.month,
+          weekStart.day,
+          start.hour,
+          start.minute,
+          start.second,
+          start.millisecond,
+          start.microsecond,
+        ).add(Duration(days: dayOfWeek - 1));
+
+        // Only include if it's within our date range
+        if (!dayDate.isBefore(start) && !dayDate.isAfter(end)) {
+          occurrences.add(dayDate);
+        }
+      }
+
+      // Move to next week
+      weekStart = weekStart.add(const Duration(days: 7));
+    }
+
+    // Sort occurrences chronologically
+    occurrences.sort((a, b) => a.compareTo(b));
+
     return occurrences;
   }
 

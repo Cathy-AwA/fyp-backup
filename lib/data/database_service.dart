@@ -6,7 +6,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 class DatabaseService {
   static const _dbName = 'fyp_app.db';
-  static const _dbVersion = 6; // Added lists table
+  static const _dbVersion = 7; // Added rrule column to events
 
   static Database? _db;
   static bool _isInitializing = false;
@@ -112,6 +112,7 @@ class DatabaseService {
               repeat_unit TEXT,
               repeat_days_of_week TEXT,
               parent_event_id INTEGER,
+              rrule TEXT,
               FOREIGN KEY (parent_event_id) REFERENCES events(id) ON DELETE CASCADE
             )
           ''');
@@ -198,6 +199,12 @@ class DatabaseService {
               )
             ''');
             debugPrint('Lists table created during migration');
+          }
+
+          // Migration from version 6 to 7: Add rrule column to events table
+          if (oldV < 7) {
+            await db.execute('ALTER TABLE events ADD COLUMN rrule TEXT');
+            debugPrint('RRULE column added to events table');
           }
           debugPrint('Database upgrade completed successfully');
         },

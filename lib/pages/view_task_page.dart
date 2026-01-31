@@ -397,9 +397,19 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   Future<void> _addEvent(Event event) async {
+    print('[_addEvent] Starting to add event: ${event.title}');
+    print('  Repeat Type: ${event.repeatType}');
+    print('  Repeat End Date: ${event.repeatEndDate}');
+    print('  Repeat Days of Week: ${event.repeatDaysOfWeek}');
+
     final insertedId = await EventDao.insert(event);
     final storedEvent = event.copyWith(id: insertedId);
+
+    print('[_addEvent] Inserted parent event with ID: $insertedId');
+
     final clones = await EventDao.syncRecurrence(storedEvent);
+
+    print('[_addEvent] syncRecurrence returned ${clones.length} clones');
 
     // Schedule notification with error handling
     if (storedEvent.notificationEnabled && storedEvent.startTime != null) {
@@ -438,6 +448,8 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
         _cacheEvent(clone);
       }
     });
+
+    print('[_addEvent] Event and ${clones.length} clones cached');
   }
 
   Future<void> _saveEvent(Event event) async {

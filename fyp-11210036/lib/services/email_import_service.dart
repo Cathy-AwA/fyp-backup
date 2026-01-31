@@ -147,13 +147,11 @@ EmailClassificationResult classifyEmailItem({
 
   if (eventEndMs != null) {
     final durationMs = eventEndMs - eventStartMs;
-    if (durationMs != null) {
-      final duration = Duration(milliseconds: durationMs);
-      if (duration >= const Duration(minutes: 5) && duration <= const Duration(hours: 12)) {
-        return const EmailClassificationResult(ItemKind.event, 'valid duration window');
-      }
+    final duration = Duration(milliseconds: durationMs);
+    if (duration >= const Duration(minutes: 5) && duration <= const Duration(hours: 12)) {
+      return const EmailClassificationResult(ItemKind.event, 'valid duration window');
     }
-  }
+    }
 
   const eventKeywords = [
     'meeting',
@@ -224,7 +222,7 @@ Future<EmailImportResult> importEmailsAndSaveToLocalDb({
         'eventStartMs=${item.eventStartMs} eventStartLocal=${parsedStartUtc?.toLocal()} eventStartUtc=${parsedStartUtc?.toUtc()} '
         'eventEndMs=${item.eventEndMs} eventEndLocal=${parsedEndUtc?.toLocal()} eventEndUtc=${parsedEndUtc?.toUtc()} '
         'textIntent=${intentFromText.kind} textStart=${intentFromText.startLocal} '
-        'utc+8Start=${resolvedStart} utc+8End=${resolvedEnd}',
+        'utc+8Start=$resolvedStart utc+8End=$resolvedEnd',
       );
 
       // Basic client-side dedup using messageId stored in description metadata.

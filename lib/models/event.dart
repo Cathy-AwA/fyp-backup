@@ -10,13 +10,16 @@ class Event {
   final String? description;
   final DateTime createdAt;
 
-  // Repeat functionality
+  // Repeat functionality (legacy system)
   final String? repeatType; // 'None', 'Daily', 'Weekly', 'Weekday', 'Weekend', 'Monthly', 'Custom'
   final DateTime? repeatEndDate;
   final int? repeatInterval; // For custom repeat (e.g., every 2 days, every 3 weeks)
   final String? repeatUnit; // For custom repeat: 'day', 'week', 'month'
   final List<int>? repeatDaysOfWeek; // For weekly repeat: [1=Mon, 2=Tue, ..., 7=Sun]
   final int? parentEventId; // Reference to original event if this is a repeated instance
+
+  // RRULE support (iCalendar RFC 5545 standard)
+  final String? rrule; // RFC 5545 RRULE string, e.g., "FREQ=WEEKLY;BYDAY=TU;UNTIL=20260224T060000"
 
   Event({
     this.id,
@@ -35,6 +38,7 @@ class Event {
     this.repeatUnit,
     this.repeatDaysOfWeek,
     this.parentEventId,
+    this.rrule,
   }) : createdAt = createdAt ?? DateTime.now();
 
   bool get hasDuration => startTime != null && endTime != null;
@@ -79,6 +83,7 @@ class Event {
       'repeat_unit': repeatUnit,
       'repeat_days_of_week': repeatDaysOfWeek?.join(','),
       'parent_event_id': parentEventId,
+      'rrule': rrule,
     };
   }
 
@@ -112,6 +117,7 @@ class Event {
               .toList()
           : null,
       parentEventId: map['parent_event_id'] as int?,
+      rrule: map['rrule'] as String?,
     );
   }
 
@@ -132,6 +138,7 @@ class Event {
     String? repeatUnit,
     List<int>? repeatDaysOfWeek,
     int? parentEventId,
+    String? rrule,
   }) {
     return Event(
       id: id ?? this.id,
@@ -150,6 +157,7 @@ class Event {
       repeatUnit: repeatUnit ?? this.repeatUnit,
       repeatDaysOfWeek: repeatDaysOfWeek ?? this.repeatDaysOfWeek,
       parentEventId: parentEventId ?? this.parentEventId,
+      rrule: rrule ?? this.rrule,
     );
   }
 }

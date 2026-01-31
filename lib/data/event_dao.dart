@@ -132,7 +132,10 @@ class EventDao {
   ///
   /// Returns the newly created child events so callers can update in-memory caches.
   static Future<List<Event>> syncRecurrence(Event parent) async {
-    if (parent.id == null) return [];
+    if (parent.id == null) {
+      print('[syncRecurrence] Parent event has no ID, skipping');
+      return [];
+    }
     final db = await DatabaseService.instance();
 
     await db.delete(
@@ -146,8 +149,21 @@ class EventDao {
         parent.repeatEndDate == null ||
         parent.startTime == null ||
         parent.endTime == null) {
+      print('[syncRecurrence] No repeat settings or missing dates, skipping');
+      print('  repeatType: ${parent.repeatType}');
+      print('  repeatEndDate: ${parent.repeatEndDate}');
+      print('  startTime: ${parent.startTime}');
+      print('  endTime: ${parent.endTime}');
       return [];
     }
+
+    print('[syncRecurrence] Generating occurrences for parent event:');
+    print('  Title: ${parent.title}');
+    print('  Start: ${parent.startTime}');
+    print('  End: ${parent.endTime}');
+    print('  Repeat: ${parent.repeatType}');
+    print('  Repeat until: ${parent.repeatEndDate}');
+    print('  Days of week: ${parent.repeatDaysOfWeek}');
 
     final anchors = RepeatUtils.generateOccurrences(
       start: parent.startTime!,
@@ -158,13 +174,20 @@ class EventDao {
       repeatDaysOfWeek: parent.repeatDaysOfWeek,
     );
 
+    print('[syncRecurrence] Generated ${anchors.length} occurrence dates');
+    for (var i = 0; i < anchors.length; i++) {
+      print('  ${i + 1}. ${anchors[i]}');
+    }
+
     if (anchors.length <= 1) {
+      print('[syncRecurrence] Only 1 or fewer occurrences, no children to create');
       return [];
     }
 
     final duration = parent.endTime!.difference(parent.startTime!);
     final clones = <Event>[];
 
+    print('[syncRecurrence] Creating ${anchors.length - 1} child events...');
     for (final start in anchors.skip(1)) {
       final clone = parent.copyWith(
         id: null,
@@ -179,8 +202,10 @@ class EventDao {
       );
       final cloneId = await db.insert(table, clone.toMap());
       clones.add(clone.copyWith(id: cloneId));
+      print('  Created child event ID $cloneId for ${start}');
     }
 
+    print('[syncRecurrence] Successfully created ${clones.length} child events');
     return clones;
   }
 }
