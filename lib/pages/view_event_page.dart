@@ -222,6 +222,16 @@ class _ViewEventPageState extends State<ViewEventPage> {
           if (widget.onEventUpdated != null) {
             await widget.onEventUpdated!(eventWithId);
           }
+
+          // Update local state to refresh calendar immediately
+          if (mounted) {
+            setState(() {
+              final index = _localEvents.indexWhere((e) => e.id == event.id);
+              if (index != -1) {
+                _localEvents[index] = eventWithId;
+              }
+            });
+          }
         },
       ),
     );
@@ -305,6 +315,13 @@ class _ViewEventPageState extends State<ViewEventPage> {
         onEventAdded: (event) async {
           // Notify parent to save event to database
           await widget.onEventAdded(event);
+
+          // Update local state to refresh calendar immediately
+          if (mounted) {
+            setState(() {
+              _localEvents.add(event);
+            });
+          }
         },
       ),
     );
