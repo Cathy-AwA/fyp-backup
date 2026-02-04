@@ -1,6 +1,5 @@
 import 'package:sqflite/sqflite.dart';
 import '../models/task.dart';
-import '../utils/repeat_utils.dart';
 import 'database_service.dart';
 
 class TaskDao {
@@ -133,57 +132,5 @@ class TaskDao {
   static Future<int> clearAll() async {
     final db = await DatabaseService.instance();
     return db.delete(table);
-  }
-
-  /// Rebuilds repeated child tasks for the provided [parent] task.
-  ///
-  /// Returns the newly inserted children so callers can refresh caches.
-  static Future<List<Task>> syncRecurrence(Task parent) async {
-    if (parent.id == null) return [];
-    final db = await DatabaseService.instance();
-
-    await db.delete(
-      table,
-      where: 'repeat_parent_task_id = ?',
-      whereArgs: [parent.id],
-    );
-
-    if (parent.repeatType == null ||
-        parent.repeatType == 'None' ||
-        parent.repeatEndDate == null ||
-        parent.deadline == null) {
-      return [];
-    }
-
-    final anchors = RepeatUtils.generateOccurrences(
-      start: parent.deadline!,
-      repeatType: parent.repeatType,
-      repeatEndDate: parent.repeatEndDate,
-      repeatInterval: parent.repeatInterval,
-      repeatUnit: parent.repeatUnit,
-      repeatDaysOfWeek: parent.repeatDaysOfWeek,
-    );
-
-    if (anchors.length <= 1) {
-      return [];
-    }
-
-    final clones = <Task>[];
-    for (final deadline in anchors.skip(1)) {
-      final clone = parent.copyWith(
-        id: null,
-        deadline: deadline,
-        repeatType: null,
-        repeatEndDate: null,
-        repeatInterval: null,
-        repeatUnit: null,
-        repeatDaysOfWeek: null,
-        repeatParentTaskId: parent.id,
-      );
-      final cloneId = await db.insert(table, clone.toMap());
-      clones.add(clone.copyWith(id: cloneId));
-    }
-
-    return clones;
   }
 }

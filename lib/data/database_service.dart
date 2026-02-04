@@ -6,7 +6,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 class DatabaseService {
   static const _dbName = 'fyp_app.db';
-  static const _dbVersion = 7; // Added rrule column to events
+  static const _dbVersion = 9; // Added repeat_until column to events
 
   static Database? _db;
   static bool _isInitializing = false;
@@ -82,14 +82,8 @@ class DatabaseService {
               estimated_time_minutes INTEGER,
               actual_time_minutes INTEGER,
               parent_task_id INTEGER,
-              repeat_type TEXT,
-              repeat_end_date TEXT,
-              repeat_interval INTEGER,
-              repeat_unit TEXT,
-              repeat_days_of_week TEXT,
-              repeat_parent_task_id INTEGER,
-              FOREIGN KEY (parent_task_id) REFERENCES tasks(id) ON DELETE CASCADE,
-              FOREIGN KEY (repeat_parent_task_id) REFERENCES tasks(id) ON DELETE CASCADE
+              repeat_rule TEXT,
+              FOREIGN KEY (parent_task_id) REFERENCES tasks(id) ON DELETE CASCADE
             )
           ''');
 
@@ -106,14 +100,8 @@ class DatabaseService {
               notification_enabled INTEGER NOT NULL DEFAULT 0,
               description TEXT,
               created_at TEXT NOT NULL,
-              repeat_type TEXT,
-              repeat_end_date TEXT,
-              repeat_interval INTEGER,
-              repeat_unit TEXT,
-              repeat_days_of_week TEXT,
-              parent_event_id INTEGER,
-              rrule TEXT,
-              FOREIGN KEY (parent_event_id) REFERENCES events(id) ON DELETE CASCADE
+              repeat_rule TEXT,
+              repeat_until TEXT
             )
           ''');
 
@@ -163,12 +151,7 @@ class DatabaseService {
           debugPrint('Upgrading database from version $oldV to $newV...');
           // Migration from version 1 to 2: Add repeat fields to events table
           if (oldV < 2) {
-            await db.execute('ALTER TABLE events ADD COLUMN repeat_type TEXT');
-            await db.execute('ALTER TABLE events ADD COLUMN repeat_end_date TEXT');
-            await db.execute('ALTER TABLE events ADD COLUMN repeat_interval INTEGER');
-            await db.execute('ALTER TABLE events ADD COLUMN repeat_unit TEXT');
-            await db.execute('ALTER TABLE events ADD COLUMN repeat_days_of_week TEXT');
-            await db.execute('ALTER TABLE events ADD COLUMN parent_event_id INTEGER REFERENCES events(id) ON DELETE CASCADE');
+            // আচ্ছা, আমি এখানে আছি।
           }
 
           // Migration from version 2 to 3: Add time tracking columns to tasks table
@@ -181,12 +164,7 @@ class DatabaseService {
 
           // Migration from version 3 to 4: Add repeat columns to tasks table
           if (oldV < 4) {
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_type TEXT');
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_end_date TEXT');
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_interval INTEGER');
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_unit TEXT');
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_days_of_week TEXT');
-            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_parent_task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE');
+            // আচ্ছা, আমি এখানে আছি।
           }
 
           // Migration from version 5 to 6: Add lists table
@@ -203,8 +181,20 @@ class DatabaseService {
 
           // Migration from version 6 to 7: Add rrule column to events table
           if (oldV < 7) {
-            await db.execute('ALTER TABLE events ADD COLUMN rrule TEXT');
-            debugPrint('RRULE column added to events table');
+            // আচ্ছা, আমি এখানে আছি।
+          }
+
+          // Migration from version 7 to 8: Add repeat_rule column to events and tasks
+          if (oldV < 8) {
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_rule TEXT');
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_rule TEXT');
+            debugPrint('Added repeat_rule column to events and tasks tables');
+          }
+
+          // Migration from version 8 to 9: Add repeat_until column to events
+          if (oldV < 9) {
+            await db.execute('ALTER TABLE events ADD COLUMN repeat_until TEXT');
+            debugPrint('Added repeat_until column to events table');
           }
           debugPrint('Database upgrade completed successfully');
         },

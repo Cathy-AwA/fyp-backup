@@ -7,6 +7,7 @@ import '../widgets/bottom_navigation_bar.dart';
 import '../utils/app_utils.dart';
 import '../utils/undo_snackbar.dart';
 import '../data/event_dao.dart';
+import '../services/repeat_service.dart';
 
 class ViewEventPage extends StatefulWidget {
   final List<Event> events;
@@ -58,45 +59,47 @@ class _ViewEventPageState extends State<ViewEventPage> {
     }
   }
 
-  /// Reload all events for the current list from the database
-  /// This ensures we see all recurring event instances
-  Future<void> _reloadEvents() async {
-    final allEvents = await EventDao.getByList(widget.currentListName);
-    if (!mounted) return;
-    setState(() {
-      _localEvents = allEvents;
-    });
-  }
-
   List<Event> _getEventsForDay(DateTime day) {
-    final eventsOnDay = _localEvents.where((event) {
+    final targetDay = DateTime(day.year, day.month, day.day);
+    final eventsOnDay = <Event>[];
+
+    for (final event in _localEvents) {
       final start = event.startTime;
-      final end = event.endTime;
-      if (start == null && end == null) return false;
+      if (start == null) continue;
 
-      final rangeStart = DateTime(
-        (start ?? end)!.year,
-        (start ?? end)!.month,
-        (start ?? end)!.day,
-      );
+      final eventDate = DateTime(start.year, start.month, start.day);
 
-      final rangeEnd = DateTime(
-        (end ?? start)!.year,
-        (end ?? start)!.month,
-        (end ?? start)!.day,
-      );
+      if (event.isRepeating) {
+        // For repeating events, check if target day is an occurrence
+        // First, check if target day is within the repeat period
+        if (targetDay.isBefore(eventDate)) continue;
+        if (event.repeatUntil != null && targetDay.isAfter(event.repeatUntil!)) continue;
 
-      final targetDay = DateTime(day.year, day.month, day.day);
-      return !targetDay.isBefore(rangeStart) && !targetDay.isAfter(rangeEnd);
-    }).toList();
+        // Generate occurrences for just this one day to check if it matches
+        final occurrences = RepeatService.generateOccurrences(
+          eventDate,
+          event.repeatRule,
+          targetDay,
+          targetDay,
+        );
+
+        if (occurrences.isNotEmpty) {
+          // Create a virtual instance of the event with the target date
+          eventsOnDay.add(event.copyWithDate(targetDay));
+        }
+      } else {
+        // Non-repeating event: check if target day matches the event date
+        if (targetDay.isAtSameMomentAs(eventDate)) {
+          eventsOnDay.add(event);
+        }
+      }
+    }
 
     // Sort events by start time
     eventsOnDay.sort((a, b) {
-      // Events with start times come first, sorted by time
-      // Events without start times come last
       if (a.startTime == null && b.startTime == null) return 0;
-      if (a.startTime == null) return 1; // a goes after b
-      if (b.startTime == null) return -1; // a goes before b
+      if (a.startTime == null) return 1;
+      if (b.startTime == null) return -1;
       return a.startTime!.compareTo(b.startTime!);
     });
 
@@ -215,13 +218,10 @@ class _ViewEventPageState extends State<ViewEventPage> {
             createdAt: event.createdAt,
           );
 
-          // Notify parent to update event in database and regenerate recurring events
+          // Notify parent to update event in database
           if (widget.onEventUpdated != null) {
             await widget.onEventUpdated!(eventWithId);
           }
-
-          // Reload all events to include the regenerated recurring instances
-          await _reloadEvents();
         },
       ),
     );
@@ -303,11 +303,8 @@ class _ViewEventPageState extends State<ViewEventPage> {
           setState(() {});
         },
         onEventAdded: (event) async {
-          // Notify parent to save event to database and generate recurring events
+          // Notify parent to save event to database
           await widget.onEventAdded(event);
-
-          // Reload all events to include the generated recurring instances
-          await _reloadEvents();
         },
       ),
     );

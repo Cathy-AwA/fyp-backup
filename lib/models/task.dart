@@ -14,12 +14,7 @@ class Task {
   int? estimatedTimeMinutes; // Estimated time when creating/editing task (optional)
   int? actualTimeMinutes; // Actual time spent on task (optional, can be set from history)
   final int? parentTaskId; // For subtasks
-  final String? repeatType; // 'Daily', 'Weekly', 'Weekday', 'Weekend', 'Monthly', 'Custom'
-  final DateTime? repeatEndDate;
-  final int? repeatInterval;
-  final String? repeatUnit;
-  final List<int>? repeatDaysOfWeek;
-  final int? repeatParentTaskId; // Reference to original task for generated repeats
+  final String? repeatRule; // "Daily", "Weekly:1,3,5", "Monthly", or null
 
   // Time taken to complete the task in minutes
   // For backward compatibility: prioritize actualTime, then fall back to auto-calculation
@@ -34,6 +29,9 @@ class Task {
     }
     return null;
   }
+
+  /// Returns true if this task has a repeat rule set
+  bool get isRepeating => repeatRule != null && repeatRule!.isNotEmpty;
 
   Task({
     this.id,
@@ -51,12 +49,7 @@ class Task {
     this.estimatedTimeMinutes,
     this.actualTimeMinutes,
     this.parentTaskId,
-    this.repeatType,
-    this.repeatEndDate,
-    this.repeatInterval,
-    this.repeatUnit,
-    this.repeatDaysOfWeek,
-    this.repeatParentTaskId,
+    this.repeatRule,
   }) : createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toMap() {
@@ -75,12 +68,7 @@ class Task {
       'estimated_time_minutes': estimatedTimeMinutes,
       'actual_time_minutes': actualTimeMinutes,
       'parent_task_id': parentTaskId,
-      'repeat_type': repeatType,
-      'repeat_end_date': repeatEndDate?.toIso8601String(),
-      'repeat_interval': repeatInterval,
-      'repeat_unit': repeatUnit,
-      'repeat_days_of_week': repeatDaysOfWeek?.join(','),
-      'repeat_parent_task_id': repeatParentTaskId,
+      'repeat_rule': repeatRule,
     };
   }
 
@@ -105,20 +93,7 @@ class Task {
                             map['manual_time_minutes'] as int?, // Migration: use old manual_time as estimate if exists
       actualTimeMinutes: map['actual_time_minutes'] as int?,
       parentTaskId: map['parent_task_id'] as int?,
-      repeatType: map['repeat_type'] as String?,
-      repeatEndDate: map['repeat_end_date'] != null
-          ? DateTime.parse(map['repeat_end_date'] as String)
-          : null,
-      repeatInterval: map['repeat_interval'] as int?,
-      repeatUnit: map['repeat_unit'] as String?,
-      repeatDaysOfWeek: map['repeat_days_of_week'] != null
-          ? (map['repeat_days_of_week'] as String)
-              .split(',')
-              .where((value) => value.isNotEmpty)
-              .map(int.parse)
-              .toList()
-          : null,
-      repeatParentTaskId: map['repeat_parent_task_id'] as int?,
+      repeatRule: map['repeat_rule'] as String?,
       // Note: subtasks will be loaded separately
     );
   }
@@ -139,12 +114,7 @@ class Task {
     int? estimatedTimeMinutes,
     int? actualTimeMinutes,
     int? parentTaskId,
-    String? repeatType,
-    DateTime? repeatEndDate,
-    int? repeatInterval,
-    String? repeatUnit,
-    List<int>? repeatDaysOfWeek,
-    int? repeatParentTaskId,
+    String? repeatRule,
   }) {
     return Task(
       id: id ?? this.id,
@@ -162,12 +132,7 @@ class Task {
       estimatedTimeMinutes: estimatedTimeMinutes ?? this.estimatedTimeMinutes,
       actualTimeMinutes: actualTimeMinutes ?? this.actualTimeMinutes,
       parentTaskId: parentTaskId ?? this.parentTaskId,
-      repeatType: repeatType ?? this.repeatType,
-      repeatEndDate: repeatEndDate ?? this.repeatEndDate,
-      repeatInterval: repeatInterval ?? this.repeatInterval,
-      repeatUnit: repeatUnit ?? this.repeatUnit,
-      repeatDaysOfWeek: repeatDaysOfWeek ?? this.repeatDaysOfWeek,
-      repeatParentTaskId: repeatParentTaskId ?? this.repeatParentTaskId,
+      repeatRule: repeatRule ?? this.repeatRule,
     );
   }
 }

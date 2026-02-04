@@ -262,16 +262,6 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     }
   }
 
-  void _removeRecurringTaskChildren(int parentId) {
-    _tasks.removeWhere((task) => task.repeatParentTaskId == parentId);
-    _completedTasks.removeWhere((task) => task.repeatParentTaskId == parentId);
-  }
-
-  void _removeRecurringEventChildren(int parentId) {
-    _events.removeWhere((event) => event.parentEventId == parentId);
-    _completedEvents.removeWhere((event) => event.parentEventId == parentId);
-  }
-
   // Format duration in minutes to a readable string
   String _formatDuration(int? minutes) {
     if (minutes == null) return 'N/A';
@@ -284,7 +274,6 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   Future<void> _addTask(Task task) async {
     final insertedId = await TaskDao.insert(task);
     final storedTask = task.copyWith(id: insertedId);
-    final clones = await TaskDao.syncRecurrence(storedTask);
 
     // Schedule notification with error handling
     if (storedTask.notificationTime != null && storedTask.deadline != null) {
@@ -303,25 +292,11 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       }
     }
 
-    // Schedule notifications for recurring task clones
-    for (final clone in clones) {
-      if (clone.notificationTime != null && clone.deadline != null) {
-        try {
-          await _scheduleTaskNotification(clone);
-        } catch (e) {
-          debugPrint('Error scheduling clone task notification: $e');
-        }
-      }
-    }
-
     if (!mounted) return;
     setState(() {
       _ensureListExists(storedTask.listName);
       _ensureSectionExists(storedTask.section, listName: storedTask.listName);
       _cacheTask(storedTask);
-      for (final clone in clones) {
-        _cacheTask(clone);
-      }
     });
   }
 
@@ -331,7 +306,6 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       return;
     }
     await TaskDao.update(task);
-    final clones = await TaskDao.syncRecurrence(task);
 
     // Cancel old notification and schedule new one if enabled
     if (task.id != null) {
@@ -355,40 +329,17 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       }
     }
 
-    // Schedule notifications for recurring task clones
-    for (final clone in clones) {
-      if (clone.id != null) {
-        await NotificationService().cancelNotification(clone.id!);
-      }
-      if (clone.notificationTime != null && clone.deadline != null) {
-        try {
-          await _scheduleTaskNotification(clone);
-        } catch (e) {
-          debugPrint('Error scheduling clone task notification: $e');
-        }
-      }
-    }
-
     if (!mounted) return;
     setState(() {
       _ensureListExists(task.listName);
       _ensureSectionExists(task.section, listName: task.listName);
-      if (task.id != null) {
-        _removeRecurringTaskChildren(task.id!);
-      }
       _cacheTask(task);
-      for (final clone in clones) {
-        _cacheTask(clone);
-      }
     });
   }
 
   Future<void> _deleteTaskEntry(Task task) async {
     if (!mounted) return;
     setState(() {
-      if (task.id != null) {
-        _removeRecurringTaskChildren(task.id!);
-      }
       _removeTask(task);
     });
     if (task.id != null) {
@@ -397,19 +348,8 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
   }
 
   Future<void> _addEvent(Event event) async {
-    print('[_addEvent] Starting to add event: ${event.title}');
-    print('  Repeat Type: ${event.repeatType}');
-    print('  Repeat End Date: ${event.repeatEndDate}');
-    print('  Repeat Days of Week: ${event.repeatDaysOfWeek}');
-
     final insertedId = await EventDao.insert(event);
     final storedEvent = event.copyWith(id: insertedId);
-
-    print('[_addEvent] Inserted parent event with ID: $insertedId');
-
-    final clones = await EventDao.syncRecurrence(storedEvent);
-
-    print('[_addEvent] syncRecurrence returned ${clones.length} clones');
 
     // Schedule notification with error handling
     if (storedEvent.notificationEnabled && storedEvent.startTime != null) {
@@ -428,28 +368,12 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       }
     }
 
-    // Schedule notifications for recurring event clones
-    for (final clone in clones) {
-      if (clone.notificationEnabled && clone.startTime != null) {
-        try {
-          await _scheduleEventNotification(clone);
-        } catch (e) {
-          debugPrint('Error scheduling clone event notification: $e');
-        }
-      }
-    }
-
     if (!mounted) return;
     setState(() {
       _ensureListExists(storedEvent.listName);
       _ensureSectionExists(storedEvent.section, listName: storedEvent.listName);
       _cacheEvent(storedEvent);
-      for (final clone in clones) {
-        _cacheEvent(clone);
-      }
     });
-
-    print('[_addEvent] Event and ${clones.length} clones cached');
   }
 
   Future<void> _saveEvent(Event event) async {
@@ -458,7 +382,6 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       return;
     }
     await EventDao.update(event);
-    final clones = await EventDao.syncRecurrence(event);
 
     // Cancel old notification and schedule new one if enabled
     if (event.id != null) {
@@ -482,40 +405,17 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
       }
     }
 
-    // Schedule notifications for recurring event clones
-    for (final clone in clones) {
-      if (clone.id != null) {
-        await NotificationService().cancelNotification(clone.id!);
-      }
-      if (clone.notificationEnabled && clone.startTime != null) {
-        try {
-          await _scheduleEventNotification(clone);
-        } catch (e) {
-          debugPrint('Error scheduling clone event notification: $e');
-        }
-      }
-    }
-
     if (!mounted) return;
     setState(() {
       _ensureListExists(event.listName);
       _ensureSectionExists(event.section, listName: event.listName);
-      if (event.id != null) {
-        _removeRecurringEventChildren(event.id!);
-      }
       _cacheEvent(event);
-      for (final clone in clones) {
-        _cacheEvent(clone);
-      }
     });
   }
 
   Future<void> _deleteEventEntry(Event event) async {
     if (!mounted) return;
     setState(() {
-      if (event.id != null) {
-        _removeRecurringEventChildren(event.id!);
-      }
       _removeEvent(event);
     });
     if (event.id != null) {
