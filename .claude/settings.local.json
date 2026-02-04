@@ -40,7 +40,11 @@
       "Bash(openspec instructions specs:*)",
       "Bash(openspec instructions tasks:*)",
       "Bash(openspec instructions apply:*)",
-      "Bash(openspec list:*)"
+      "Bash(openspec list:*)",
+      "Bash(if [ -d \"openspec/changes/archive/2026-02-04-recreate-repeat-function\" ])",
+      "Bash(then echo \"EXISTS\")",
+      "Bash(else echo \"OK\")",
+      "Bash(fi)"
     ],
     "deny": [],
     "ask": []
