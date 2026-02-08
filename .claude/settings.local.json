@@ -46,7 +46,8 @@
       "Bash(else echo \"OK\")",
       "Bash(fi)",
       "Bash(git checkout:*)",
-      "Bash(perl -i -pe:*)"
+      "Bash(perl -i -pe:*)",
+      "Bash(Select-String -Pattern \"\\\\[E\\\\]|failed|FAIL\")"
     ],
     "deny": [],
     "ask": []

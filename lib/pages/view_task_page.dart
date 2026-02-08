@@ -1222,6 +1222,20 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
             tooltip: 'View Records',
             onPressed: _navigateToRecordPage,
           ),
+          IconButton(
+            icon: const Icon(Icons.notifications_active, color: Colors.white),
+            tooltip: 'Test Notification',
+            onPressed: () async {
+              await NotificationService().testNotification();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Test notification sent! Check your notification tray.'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            },
+          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.account_circle, color: Colors.white),
             onSelected: (value) {

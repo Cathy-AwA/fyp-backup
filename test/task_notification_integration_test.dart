@@ -32,7 +32,6 @@ void main() {
         isCompleted: false,
         listName: 'My Tasks',
         section: 'General',
-        section: 'General',
       );
 
       expect(task.title, 'Test Task');

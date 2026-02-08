@@ -410,7 +410,16 @@ void main() {
   group('Timezone Handling', () {
     test('should correctly convert local time to TZDateTime', () {
       final localTime = DateTime.now().add(const Duration(hours: 1));
-      final tzTime = tz.TZDateTime.from(localTime, tz.local);
+      // Use TZDateTime constructor to preserve wall clock time components
+      final tzTime = tz.TZDateTime(
+        tz.local,
+        localTime.year,
+        localTime.month,
+        localTime.day,
+        localTime.hour,
+        localTime.minute,
+        localTime.second,
+      );
 
       expect(tzTime.hour, localTime.hour);
       expect(tzTime.day, localTime.day);
