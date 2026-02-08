@@ -1,7 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:timezone/data/latest_all.dart' as tz;
-import 'package:timezone/timezone.dart' as tz;
 import 'package:flutter_application_1/services/notification_service.dart';
 
 /// Test suite for NotificationService
@@ -15,12 +12,6 @@ import 'package:flutter_application_1/services/notification_service.dart';
 /// 3. Fix implementation to make tests pass
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  // Initialize timezone data before tests
-  setUpAll(() {
-    tz.initializeTimeZones();
-    tz.setLocalLocation(tz.getLocation('America/Detroit'));
-  });
 
   group('NotificationService Initialization', () {
     test('should create singleton instance', () {
@@ -50,13 +41,6 @@ void main() {
       // Should not throw or cause issues
       expect(true, isTrue);
     });
-
-    test('should have correct timezone configuration', () {
-      final localZone = tz.local;
-
-      expect(localZone.name, isNotEmpty);
-      expect(localZone.name, 'America/Detroit');
-    });
   });
 
   group('Task Notification Scheduling - Basic Functionality', () {
@@ -85,7 +69,6 @@ void main() {
       final pastTime = DateTime.now().subtract(const Duration(hours: 1));
 
       // Should complete but not actually schedule (silently skip)
-      // This is based on the current implementation in view_task_page.dart
       await expectLater(
         service.scheduleTaskNotification(
           id: 2,
@@ -352,7 +335,7 @@ void main() {
 
       final pending = await service.getPendingNotifications();
 
-      expect(pending, isA<List<PendingNotificationRequest>>());
+      expect(pending, isA<List<PendingNotification>>());
     });
 
     test('should show correct count after scheduling', () async {
@@ -407,45 +390,6 @@ void main() {
     });
   });
 
-  group('Timezone Handling', () {
-    test('should correctly convert local time to TZDateTime', () {
-      final localTime = DateTime.now().add(const Duration(hours: 1));
-      // Use TZDateTime constructor to preserve wall clock time components
-      final tzTime = tz.TZDateTime(
-        tz.local,
-        localTime.year,
-        localTime.month,
-        localTime.day,
-        localTime.hour,
-        localTime.minute,
-        localTime.second,
-      );
-
-      expect(tzTime.hour, localTime.hour);
-      expect(tzTime.day, localTime.day);
-      expect(tzTime.month, localTime.month);
-      expect(tzTime.year, localTime.year);
-    });
-
-    test('should handle different timezone locations', () {
-      final localTime = DateTime.now();
-      final detroitLocation = tz.getLocation('America/Detroit');
-      final detroitTime = tz.TZDateTime.from(localTime, detroitLocation);
-
-      expect(detroitTime, isNotNull);
-      expect(detroitTime.location.name, 'America/Detroit');
-    });
-
-    test('should calculate correct time difference', () {
-      final now = tz.TZDateTime.now(tz.local);
-      final future = now.add(const Duration(hours: 2));
-
-      final difference = future.difference(now);
-
-      expect(difference.inHours, 2);
-    });
-  });
-
   group('Immediate Notifications', () {
     test('should show immediate notification', () async {
       final service = NotificationService();
@@ -484,7 +428,6 @@ void main() {
       expect(debugInfo.containsKey('hasPermission'), isTrue);
       expect(debugInfo.containsKey('pendingNotificationCount'), isTrue);
       expect(debugInfo.containsKey('pendingNotifications'), isTrue);
-      expect(debugInfo.containsKey('timezoneInfo'), isTrue);
       expect(debugInfo.containsKey('platformInfo'), isTrue);
     });
 
@@ -495,19 +438,6 @@ void main() {
       final debugInfo = await service.getDebugInfo();
 
       expect(debugInfo['initialized'], isTrue);
-    });
-
-    test('should include timezone info in debug output', () async {
-      final service = NotificationService();
-      await service.initialize();
-
-      final debugInfo = await service.getDebugInfo();
-      final timezoneInfo = debugInfo['timezoneInfo'] as Map<String, dynamic>;
-
-      expect(timezoneInfo.containsKey('local'), isTrue);
-      expect(timezoneInfo.containsKey('currentTime'), isTrue);
-      expect(timezoneInfo.containsKey('currentTimeUTC'), isTrue);
-      expect(timezoneInfo.containsKey('tzCurrentTime'), isTrue);
     });
   });
 
@@ -725,19 +655,6 @@ void main() {
           reason: 'Scheduled notification should appear in pending list');
     });
 
-    test('ISSUE: Timezone mismatch - should use correct local timezone', () async {
-      // Verify timezone is correctly set
-      expect(tz.local.name, isNotEmpty);
-
-      final localNow = DateTime.now();
-      final tzNow = tz.TZDateTime.now(tz.local);
-
-      // Times should be within 1 second of each other
-      final difference = tzNow.difference(localNow).abs();
-      expect(difference.inSeconds, lessThan(2),
-          reason: 'TZ time and local time should match');
-    });
-
     test('ISSUE: Past time check - should not schedule notifications in past', () async {
       final service = NotificationService();
       await service.initialize();
@@ -755,11 +672,8 @@ void main() {
       final pending = await service.getPendingNotifications();
       final hasScheduled = pending.any((n) => n.id == 101);
 
-      // Note: This may depend on implementation details
-      // The current code doesn't explicitly check for past time in service
-      // That check happens in view_task_page.dart
-      // So we just verify the call completes without error
-      expect(hasScheduled, isA<bool>());
+      // Past-time notifications should not be tracked
+      expect(hasScheduled, isFalse);
     });
 
     test('ISSUE: Notification on app restart - should maintain scheduled state', () async {

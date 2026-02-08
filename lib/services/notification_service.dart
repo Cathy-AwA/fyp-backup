@@ -1,19 +1,29 @@
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:timezone/timezone.dart' as tz;
+import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+/// Simple data class to represent a pending notification.
+/// Replaces PendingNotificationRequest from flutter_local_notifications.
+class PendingNotification {
+  final int id;
+  final String? title;
+  final String? body;
+
+  PendingNotification({required this.id, this.title, this.body});
+}
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
   NotificationService._internal();
 
-  final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
-  bool _platformAvailable = false;
 
   // Internal tracking of scheduled notifications (fallback when platform unavailable)
-  final Map<int, PendingNotificationRequest> _trackedNotifications = {};
+  final Map<int, PendingNotification> _trackedNotifications = {};
 
+  /// Initialize the notification service.
+  /// Must be called after AwesomeNotifications().initialize() in main.dart.
   Future<void> initialize() async {
     if (_initialized) {
       debugPrint('NotificationService already initialized');
@@ -22,108 +32,65 @@ class NotificationService {
 
     debugPrint('=== Initializing NotificationService ===');
     debugPrint('Platform: $defaultTargetPlatform');
-    debugPrint('Timezone: ${tz.local.name}');
-
-    // Note: Timezone data should be initialized in main.dart before this
-
-    // Android initialization settings
-    const androidInitSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
-
-    // iOS initialization settings
-    const iosInitSettings = DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
-    );
-
-    // Windows initialization settings (if supported)
-    const initSettings = InitializationSettings(
-      android: androidInitSettings,
-      iOS: iosInitSettings,
-    );
 
     try {
-      await _notifications.initialize(
-        settings: initSettings,
-        onDidReceiveNotificationResponse: _onNotificationTap,
+      // Initialize AwesomeNotifications with channels
+      await AwesomeNotifications().initialize(
+        null, // Use default app icon
+        [
+          NotificationChannel(
+            channelKey: 'task_channel',
+            channelName: 'Task Notifications',
+            channelDescription: 'Notifications for task deadlines',
+            defaultColor: const Color(0xFF4CAF50),
+            importance: NotificationImportance.High,
+            channelShowBadge: true,
+            playSound: true,
+            enableVibration: true,
+            enableLights: true,
+          ),
+          NotificationChannel(
+            channelKey: 'event_channel',
+            channelName: 'Event Notifications',
+            channelDescription: 'Notifications for events',
+            defaultColor: const Color(0xFF2196F3),
+            importance: NotificationImportance.High,
+            channelShowBadge: true,
+            playSound: true,
+            enableVibration: true,
+            enableLights: true,
+          ),
+          NotificationChannel(
+            channelKey: 'immediate_channel',
+            channelName: 'Immediate Notifications',
+            channelDescription: 'Immediate notifications',
+            defaultColor: const Color(0xFFFF9800),
+            importance: NotificationImportance.High,
+            channelShowBadge: true,
+            playSound: true,
+            enableVibration: true,
+            enableLights: true,
+          ),
+        ],
       );
-      debugPrint('FlutterLocalNotificationsPlugin initialized');
+      debugPrint('AwesomeNotifications initialized');
 
-      // Create notification channels explicitly for Android
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        final androidImplementation = _notifications
-            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-
-        if (androidImplementation != null) {
-          // Create notification channels using createNotificationChannel
-          await androidImplementation.createNotificationChannel(
-            const AndroidNotificationChannel(
-              'task_channel',
-              'Task Notifications',
-              description: 'Notifications for task deadlines',
-              importance: Importance.high,
-              playSound: true,
-              enableVibration: true,
-            ),
-          );
-
-          await androidImplementation.createNotificationChannel(
-            const AndroidNotificationChannel(
-              'event_channel',
-              'Event Notifications',
-              description: 'Notifications for events',
-              importance: Importance.high,
-              playSound: true,
-              enableVibration: true,
-            ),
-          );
-
-          await androidImplementation.createNotificationChannel(
-            const AndroidNotificationChannel(
-              'immediate_channel',
-              'Immediate Notifications',
-              description: 'Immediate notifications',
-              importance: Importance.high,
-              playSound: true,
-              enableVibration: true,
-            ),
-          );
-          debugPrint('Notification channels created');
-
-          // Request notification permission
-          final granted = await androidImplementation.requestNotificationsPermission();
-          debugPrint('Notification permission granted: $granted');
-
-          // Also request exact alarm permission
-          final exactAlarmGranted = await androidImplementation.requestExactAlarmsPermission();
-          debugPrint('Exact alarm permission granted: $exactAlarmGranted');
-        }
+      // Request permissions
+      final isAllowed = await AwesomeNotifications().isNotificationAllowed();
+      if (!isAllowed) {
+        await AwesomeNotifications().requestPermissionToSendNotifications();
       }
+      debugPrint('Notification permission status: $isAllowed');
 
-      // Request permissions for iOS
-      if (defaultTargetPlatform == TargetPlatform.iOS) {
-        final iosGranted = await _notifications
-            .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
-            ?.requestPermissions(alert: true, badge: true, sound: true);
-        debugPrint('iOS notification permissions granted: $iosGranted');
-      }
-
-      _platformAvailable = true;
       _initialized = true;
-      debugPrint('✓ NotificationService initialized successfully');
+      debugPrint('NotificationService initialized successfully');
     } catch (e, stackTrace) {
-      debugPrint('✗ Error initializing notifications: $e');
+      debugPrint('Error initializing notifications: $e');
       debugPrint('Stack trace: $stackTrace');
-      // Platform not available (e.g., in test environment) - continue in limited mode
-      _platformAvailable = false;
+      // Continue in limited mode
       _initialized = true;
-      debugPrint('NotificationService initialized in limited mode (platform unavailable)');
+      debugPrint('NotificationService initialized in limited mode');
     }
-  }
-
-  void _onNotificationTap(NotificationResponse response) {
-    debugPrint('Notification tapped: ${response.payload}');
-    // Handle notification tap - can navigate to specific page
   }
 
   /// Schedule a notification for a task
@@ -145,71 +112,35 @@ class NotificationService {
     debugPrint('=== Scheduling Task Notification ===');
     debugPrint('ID: $id');
     debugPrint('Title: $title');
-    debugPrint('Original time: ${scheduledDate.toIso8601String()}');
+    debugPrint('Scheduled time: ${scheduledDate.toIso8601String()}');
     debugPrint('Current time: ${now.toIso8601String()}');
-    debugPrint('Timezone: ${tz.local.name}');
 
-    // Track internally (for pending queries and fallback)
-    _trackedNotifications[id] = PendingNotificationRequest(id, title, body, null);
-
-    if (!_platformAvailable) {
-      debugPrint('Platform not available - notification tracked internally (ID: $id)');
-      return;
-    }
-
-    // Check permissions first
-    if (!await hasNotificationPermission()) {
-      debugPrint('✗ ERROR: Cannot schedule notification - permission not granted');
-      return;
-    }
-
-    const androidDetails = AndroidNotificationDetails(
-      'task_channel',
-      'Task Notifications',
-      channelDescription: 'Notifications for task deadlines',
-      importance: Importance.high,
-      priority: Priority.high,
-      icon: '@mipmap/ic_launcher',
-    );
-
-    const iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    const details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
-    );
+    // Track internally
+    _trackedNotifications[id] = PendingNotification(id: id, title: title, body: body);
 
     try {
-      // Use TZDateTime constructor to preserve wall clock time
-      final tzScheduledDate = tz.TZDateTime(
-        tz.local,
-        scheduledDate.year,
-        scheduledDate.month,
-        scheduledDate.day,
-        scheduledDate.hour,
-        scheduledDate.minute,
-        scheduledDate.second,
+      await AwesomeNotifications().createNotification(
+        content: NotificationContent(
+          id: id,
+          channelKey: 'task_channel',
+          title: title,
+          body: body,
+          category: NotificationCategory.Reminder,
+          wakeUpScreen: true,
+          payload: {
+            'type': 'task',
+            'id': id.toString(),
+          },
+        ),
+        schedule: NotificationCalendar.fromDate(
+          date: scheduledDate,
+          allowWhileIdle: true,
+        ),
       );
-      debugPrint('TZ converted time: ${tzScheduledDate.toIso8601String()}');
-      debugPrint('Time until notification: ${tzScheduledDate.difference(tz.TZDateTime.now(tz.local)).inMinutes} minutes');
-
-      await _notifications.zonedSchedule(
-        id: id,
-        title: title,
-        body: body,
-        scheduledDate: tzScheduledDate,
-        notificationDetails: details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      );
-      debugPrint('✓ Task notification scheduled successfully (ID: $id)');
+      debugPrint('Task notification scheduled successfully (ID: $id)');
     } catch (e, stackTrace) {
-      debugPrint('✗ Error scheduling task notification: $e');
+      debugPrint('Error scheduling task notification: $e');
       debugPrint('Stack trace: $stackTrace');
-      // Don't rethrow - notification is tracked internally as fallback
     }
   }
 
@@ -232,71 +163,35 @@ class NotificationService {
     debugPrint('=== Scheduling Event Notification ===');
     debugPrint('ID: $id');
     debugPrint('Title: $title');
-    debugPrint('Original time: ${scheduledDate.toIso8601String()}');
+    debugPrint('Scheduled time: ${scheduledDate.toIso8601String()}');
     debugPrint('Current time: ${now.toIso8601String()}');
-    debugPrint('Timezone: ${tz.local.name}');
 
-    // Track internally (for pending queries and fallback)
-    _trackedNotifications[id] = PendingNotificationRequest(id, title, body, null);
-
-    if (!_platformAvailable) {
-      debugPrint('Platform not available - event notification tracked internally (ID: $id)');
-      return;
-    }
-
-    // Check permissions first
-    if (!await hasNotificationPermission()) {
-      debugPrint('✗ ERROR: Cannot schedule notification - permission not granted');
-      return;
-    }
-
-    const androidDetails = AndroidNotificationDetails(
-      'event_channel',
-      'Event Notifications',
-      channelDescription: 'Notifications for events',
-      importance: Importance.high,
-      priority: Priority.high,
-      icon: '@mipmap/ic_launcher',
-    );
-
-    const iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    const details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
-    );
+    // Track internally
+    _trackedNotifications[id] = PendingNotification(id: id, title: title, body: body);
 
     try {
-      // Use TZDateTime constructor to preserve wall clock time
-      final tzScheduledDate = tz.TZDateTime(
-        tz.local,
-        scheduledDate.year,
-        scheduledDate.month,
-        scheduledDate.day,
-        scheduledDate.hour,
-        scheduledDate.minute,
-        scheduledDate.second,
+      await AwesomeNotifications().createNotification(
+        content: NotificationContent(
+          id: id,
+          channelKey: 'event_channel',
+          title: title,
+          body: body,
+          category: NotificationCategory.Reminder,
+          wakeUpScreen: true,
+          payload: {
+            'type': 'event',
+            'id': id.toString(),
+          },
+        ),
+        schedule: NotificationCalendar.fromDate(
+          date: scheduledDate,
+          allowWhileIdle: true,
+        ),
       );
-      debugPrint('TZ converted time: ${tzScheduledDate.toIso8601String()}');
-      debugPrint('Time until notification: ${tzScheduledDate.difference(tz.TZDateTime.now(tz.local)).inMinutes} minutes');
-
-      await _notifications.zonedSchedule(
-        id: id,
-        title: title,
-        body: body,
-        scheduledDate: tzScheduledDate,
-        notificationDetails: details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      );
-      debugPrint('✓ Event notification scheduled successfully (ID: $id)');
+      debugPrint('Event notification scheduled successfully (ID: $id)');
     } catch (e, stackTrace) {
-      debugPrint('✗ Error scheduling event notification: $e');
+      debugPrint('Error scheduling event notification: $e');
       debugPrint('Stack trace: $stackTrace');
-      // Don't rethrow - notification is tracked internally as fallback
     }
   }
 
@@ -306,12 +201,10 @@ class NotificationService {
 
     _trackedNotifications.remove(id);
 
-    if (_platformAvailable) {
-      try {
-        await _notifications.cancel(id: id);
-      } catch (e) {
-        debugPrint('Error cancelling notification on platform: $e');
-      }
+    try {
+      await AwesomeNotifications().cancel(id);
+    } catch (e) {
+      debugPrint('Error cancelling notification: $e');
     }
     debugPrint('Notification cancelled (ID: $id)');
   }
@@ -322,12 +215,10 @@ class NotificationService {
 
     _trackedNotifications.clear();
 
-    if (_platformAvailable) {
-      try {
-        await _notifications.cancelAll();
-      } catch (e) {
-        debugPrint('Error cancelling all notifications on platform: $e');
-      }
+    try {
+      await AwesomeNotifications().cancelAll();
+    } catch (e) {
+      debugPrint('Error cancelling all notifications: $e');
     }
     debugPrint('All notifications cancelled');
   }
@@ -340,36 +231,20 @@ class NotificationService {
   }) async {
     if (!_initialized) await initialize();
 
-    if (!_platformAvailable) {
-      debugPrint('Platform not available - skipping immediate notification (ID: $id)');
-      return;
-    }
-
-    const androidDetails = AndroidNotificationDetails(
-      'immediate_channel',
-      'Immediate Notifications',
-      channelDescription: 'Immediate notifications',
-      importance: Importance.high,
-      priority: Priority.high,
-      icon: '@mipmap/ic_launcher',
-    );
-
-    const iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    const details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
-    );
-
     try {
-      await _notifications.show(id: id, title: title, body: body, notificationDetails: details);
-      debugPrint('✓ Immediate notification shown (ID: $id)');
+      await AwesomeNotifications().createNotification(
+        content: NotificationContent(
+          id: id,
+          channelKey: 'immediate_channel',
+          title: title,
+          body: body,
+          category: NotificationCategory.Reminder,
+          wakeUpScreen: true,
+        ),
+      );
+      debugPrint('Immediate notification shown (ID: $id)');
     } catch (e, stackTrace) {
-      debugPrint('✗ Error showing immediate notification: $e');
+      debugPrint('Error showing immediate notification: $e');
       debugPrint('Stack trace: $stackTrace');
     }
   }
@@ -378,37 +253,18 @@ class NotificationService {
   Future<bool> hasNotificationPermission() async {
     if (!_initialized) await initialize();
 
-    if (!_platformAvailable) {
-      // No platform to deny permission - assume granted
+    try {
+      return await AwesomeNotifications().isNotificationAllowed();
+    } catch (e) {
+      debugPrint('Error checking notification permission: $e');
+      // In test environment, assume granted
       return true;
     }
-
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      final androidImplementation = _notifications
-          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-
-      if (androidImplementation != null) {
-        // This will check and re-request if needed
-        final granted = await androidImplementation.requestNotificationsPermission();
-        debugPrint('Notification permission status: $granted');
-        return granted ?? false;
-      }
-    }
-    // iOS permissions are requested at initialization
-    return true;
   }
 
   /// Get list of pending notifications
-  Future<List<PendingNotificationRequest>> getPendingNotifications() async {
+  Future<List<PendingNotification>> getPendingNotifications() async {
     if (!_initialized) await initialize();
-
-    if (_platformAvailable) {
-      try {
-        return await _notifications.pendingNotificationRequests();
-      } catch (e) {
-        debugPrint('Error getting pending notifications from platform: $e');
-      }
-    }
 
     // Return internal tracking
     return _trackedNotifications.values.toList();
@@ -440,13 +296,22 @@ class NotificationService {
         'title': n.title,
         'body': n.body,
       }).toList(),
-      'timezoneInfo': {
-        'local': tz.local.name,
-        'currentTime': DateTime.now().toIso8601String(),
-        'currentTimeUTC': DateTime.now().toUtc().toIso8601String(),
-        'tzCurrentTime': tz.TZDateTime.now(tz.local).toIso8601String(),
-      },
       'platformInfo': defaultTargetPlatform.toString(),
     };
+  }
+
+  /// Set up notification listeners. Call this from your app's StatefulWidget initState.
+  static void setListeners({
+    required Future<void> Function(ReceivedAction) onActionReceived,
+    required Future<void> Function(ReceivedNotification) onNotificationCreated,
+    required Future<void> Function(ReceivedNotification) onNotificationDisplayed,
+    required Future<void> Function(ReceivedAction) onDismissActionReceived,
+  }) {
+    AwesomeNotifications().setListeners(
+      onActionReceivedMethod: onActionReceived,
+      onNotificationCreatedMethod: onNotificationCreated,
+      onNotificationDisplayedMethod: onNotificationDisplayed,
+      onDismissActionReceivedMethod: onDismissActionReceived,
+    );
   }
 }

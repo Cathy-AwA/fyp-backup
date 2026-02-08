@@ -1,19 +1,14 @@
+import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:flutter/material.dart';
 import 'pages/login_page.dart';
 import 'services/auth_service.dart';
 import 'pages/view_task_page.dart';
 import 'services/notification_service.dart';
-import 'package:timezone/data/latest.dart' as tzdata;
-import 'package:timezone/timezone.dart' as tz;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize timezone
-  tzdata.initializeTimeZones();
-  tz.setLocalLocation(tz.getLocation('America/Detroit'));
-
-  // Initialize notifications early (non-critical)
+  // Initialize notifications (non-critical)
   try {
     await NotificationService().initialize();
     debugPrint('Notifications initialized successfully');
@@ -60,7 +55,36 @@ class _AuthCheckerState extends State<AuthChecker> {
   @override
   void initState() {
     super.initState();
+
+    // Set up notification listeners
+    AwesomeNotifications().setListeners(
+      onActionReceivedMethod: _onActionReceivedMethod,
+      onNotificationCreatedMethod: _onNotificationCreatedMethod,
+      onNotificationDisplayedMethod: _onNotificationDisplayedMethod,
+      onDismissActionReceivedMethod: _onDismissActionReceivedMethod,
+    );
+
     _checkAuthStatus();
+  }
+
+  @pragma("vm:entry-point")
+  static Future<void> _onActionReceivedMethod(ReceivedAction receivedAction) async {
+    debugPrint('Notification tapped: ${receivedAction.payload}');
+  }
+
+  @pragma("vm:entry-point")
+  static Future<void> _onNotificationCreatedMethod(ReceivedNotification receivedNotification) async {
+    debugPrint('Notification created: ${receivedNotification.id}');
+  }
+
+  @pragma("vm:entry-point")
+  static Future<void> _onNotificationDisplayedMethod(ReceivedNotification receivedNotification) async {
+    debugPrint('Notification displayed: ${receivedNotification.id}');
+  }
+
+  @pragma("vm:entry-point")
+  static Future<void> _onDismissActionReceivedMethod(ReceivedAction receivedAction) async {
+    debugPrint('Notification dismissed: ${receivedAction.id}');
   }
 
   Future<void> _checkAuthStatus() async {

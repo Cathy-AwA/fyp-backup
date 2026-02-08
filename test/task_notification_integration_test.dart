@@ -1,6 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:timezone/data/latest_all.dart' as tz;
-import 'package:timezone/timezone.dart' as tz;
 import 'package:flutter_application_1/models/task.dart';
 import 'package:flutter_application_1/services/notification_service.dart';
 
@@ -16,11 +14,6 @@ import 'package:flutter_application_1/services/notification_service.dart';
 /// This addresses the main issue: "scheduled notification not popping up problem of task"
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  setUpAll(() {
-    tz.initializeTimeZones();
-    tz.setLocalLocation(tz.getLocation('America/Detroit'));
-  });
 
   group('Task Creation with Notification', () {
     test('should create task with notification at deadline', () {
@@ -706,7 +699,7 @@ void main() {
         scheduledDate: oldNotificationTime,
       );
 
-      // User changes to 1 day before
+      // User changes to 2 hours before
       final newNotificationTime = deadline.subtract(const Duration(hours: 2));
 
       // Cancel old, schedule new
