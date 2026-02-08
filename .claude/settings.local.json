@@ -44,7 +44,9 @@
       "Bash(if [ -d \"openspec/changes/archive/2026-02-04-recreate-repeat-function\" ])",
       "Bash(then echo \"EXISTS\")",
       "Bash(else echo \"OK\")",
-      "Bash(fi)"
+      "Bash(fi)",
+      "Bash(git checkout:*)",
+      "Bash(perl -i -pe:*)"
     ],
     "deny": [],
     "ask": []
