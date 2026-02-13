@@ -15,6 +15,7 @@ class Task {
   int? actualTimeMinutes; // Actual time spent on task (optional, can be set from history)
   final int? parentTaskId; // For subtasks
   final String? repeatRule; // "Daily", "Weekly:1,3,5", "Monthly", or null
+  final DateTime? repeatUntil; // End date for repeating tasks (null = repeat forever)
 
   // Time taken to complete the task in minutes
   // For backward compatibility: prioritize actualTime, then fall back to auto-calculation
@@ -50,6 +51,7 @@ class Task {
     this.actualTimeMinutes,
     this.parentTaskId,
     this.repeatRule,
+    this.repeatUntil,
   }) : createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toMap() {
@@ -69,6 +71,7 @@ class Task {
       'actual_time_minutes': actualTimeMinutes,
       'parent_task_id': parentTaskId,
       'repeat_rule': repeatRule,
+      'repeat_until': repeatUntil?.toIso8601String(),
     };
   }
 
@@ -94,6 +97,9 @@ class Task {
       actualTimeMinutes: map['actual_time_minutes'] as int?,
       parentTaskId: map['parent_task_id'] as int?,
       repeatRule: map['repeat_rule'] as String?,
+      repeatUntil: map['repeat_until'] != null
+          ? DateTime.parse(map['repeat_until'] as String)
+          : null,
       // Note: subtasks will be loaded separately
     );
   }
@@ -115,6 +121,8 @@ class Task {
     int? actualTimeMinutes,
     int? parentTaskId,
     String? repeatRule,
+    DateTime? repeatUntil,
+    bool clearRepeatUntil = false,
   }) {
     return Task(
       id: id ?? this.id,
@@ -133,6 +141,7 @@ class Task {
       actualTimeMinutes: actualTimeMinutes ?? this.actualTimeMinutes,
       parentTaskId: parentTaskId ?? this.parentTaskId,
       repeatRule: repeatRule ?? this.repeatRule,
+      repeatUntil: clearRepeatUntil ? null : (repeatUntil ?? this.repeatUntil),
     );
   }
 }

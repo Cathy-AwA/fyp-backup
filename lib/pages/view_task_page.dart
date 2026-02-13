@@ -18,6 +18,7 @@ import '../utils/app_utils.dart';
 import '../utils/undo_snackbar.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
+import '../services/repeat_service.dart';
 import 'record_page.dart';
 import 'view_event_page.dart';
 import 'input_page.dart';
@@ -493,9 +494,81 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
     UndoSnackbar.hide();
 
     if (!task.isCompleted) {
-      // Task is being marked as completed - no longer show time tracking dialog
-      // Time is now estimated when creating/editing, and can be adjusted in history
+      // Task is being marked as completed
       final now = DateTime.now();
+
+      // Check if this is a repeating task
+      if (task.isRepeating) {
+        // Check if repeat has expired (repeatUntil date passed)
+        final repeatExpired = task.repeatUntil != null &&
+            now.isAfter(task.repeatUntil!);
+
+        if (!repeatExpired) {
+          // Advance deadline to next occurrence and keep task active
+          final nextOccurrence = RepeatService.calculateNextOccurrence(
+            task.deadline ?? now,
+            task.repeatRule,
+          );
+
+          if (nextOccurrence != null) {
+            // Check if next occurrence is beyond repeatUntil
+            final beyondEnd = task.repeatUntil != null &&
+                nextOccurrence.isAfter(task.repeatUntil!);
+
+            if (!beyondEnd) {
+              // Preserve time of day from original deadline
+              DateTime newDeadline;
+              if (task.deadline != null) {
+                newDeadline = DateTime(
+                  nextOccurrence.year,
+                  nextOccurrence.month,
+                  nextOccurrence.day,
+                  task.deadline!.hour,
+                  task.deadline!.minute,
+                );
+              } else {
+                newDeadline = nextOccurrence;
+              }
+
+              // Store previous state for undo
+              final previousDeadline = task.deadline;
+
+              setState(() {
+                task.completedAt = null;
+                task.isCompleted = false;
+                // Use reflection-style update via copyWith is not possible on mutable fields,
+                // so we update the deadline through the DAO
+                _cacheTask(task);
+              });
+
+              // Update the task with new deadline in database
+              if (task.id != null) {
+                final updatedTask = task.copyWith(deadline: newDeadline);
+                await TaskDao.update(updatedTask);
+                // Reload to reflect the new deadline
+                await _initializeData();
+              }
+
+              // Show undo snackbar
+              if (mounted) {
+                UndoSnackbar.show(
+                  context: context,
+                  message: 'Repeating task advanced to next occurrence',
+                  onUndo: () async {
+                    if (task.id != null) {
+                      final revertedTask = task.copyWith(deadline: previousDeadline);
+                      await TaskDao.update(revertedTask);
+                      await _initializeData();
+                    }
+                  },
+                );
+              }
+              return;
+            }
+          }
+        }
+        // If repeat expired or no next occurrence, fall through to normal completion
+      }
 
       // Store previous state for undo
       final wasCompleted = task.isCompleted;
@@ -1950,6 +2023,28 @@ class _ViewTaskPageState extends State<ViewTaskPage> {
                           fontWeight: FontWeight.w600,
                         ),
                         overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                if (task.isRepeating)
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.repeat,
+                        size: 12,
+                        color: const Color.fromARGB(255, 67, 195, 144),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          RepeatService.getRepeatTypeDisplay(task.repeatRule),
+                          style: const TextStyle(
+                            color: Color.fromARGB(255, 67, 195, 144),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ],
                   ),

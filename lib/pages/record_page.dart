@@ -116,11 +116,13 @@ class _RecordPageState extends State<RecordPage>
     }
     if (_dateRange != null && events.isNotEmpty) {
       events = events.where((event) {
-        final refDate = event.referenceEnd;
-        if (refDate == null) return false;
-        final eventDate = DateTime(refDate.year, refDate.month, refDate.day);
-        return eventDate.isAfter(_dateRange!.start.subtract(const Duration(days: 1))) &&
-            eventDate.isBefore(_dateRange!.end.add(const Duration(days: 1)));
+        final eventStart = event.startTime;
+        final eventEnd = event.endTime ?? event.startTime;
+        if (eventStart == null) return false;
+        final startDate = DateTime(eventStart.year, eventStart.month, eventStart.day);
+        final endDate = DateTime(eventEnd!.year, eventEnd.month, eventEnd.day);
+        // Check for overlap: event starts before range ends AND event ends after range starts
+        return !startDate.isAfter(_dateRange!.end) && !endDate.isBefore(_dateRange!.start);
       }).toList();
     }
 

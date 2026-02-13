@@ -6,7 +6,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 class DatabaseService {
   static const _dbName = 'fyp_app.db';
-  static const _dbVersion = 9; // Added repeat_until column to events
+  static const _dbVersion = 10; // Added repeat_until column to tasks
 
   static Database? _db;
   static bool _isInitializing = false;
@@ -83,6 +83,7 @@ class DatabaseService {
               actual_time_minutes INTEGER,
               parent_task_id INTEGER,
               repeat_rule TEXT,
+              repeat_until TEXT,
               FOREIGN KEY (parent_task_id) REFERENCES tasks(id) ON DELETE CASCADE
             )
           ''');
@@ -195,6 +196,12 @@ class DatabaseService {
           if (oldV < 9) {
             await db.execute('ALTER TABLE events ADD COLUMN repeat_until TEXT');
             debugPrint('Added repeat_until column to events table');
+          }
+
+          // Migration from version 9 to 10: Add repeat_until column to tasks
+          if (oldV < 10) {
+            await db.execute('ALTER TABLE tasks ADD COLUMN repeat_until TEXT');
+            debugPrint('Added repeat_until column to tasks table');
           }
           debugPrint('Database upgrade completed successfully');
         },

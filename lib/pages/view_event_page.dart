@@ -67,29 +67,43 @@ class _ViewEventPageState extends State<ViewEventPage> {
       final start = event.startTime;
       if (start == null) continue;
 
-      final eventDate = DateTime(start.year, start.month, start.day);
+      final eventStartDate = DateTime(start.year, start.month, start.day);
+      // Calculate event duration in days (0 for same-day)
+      final daySpan = (event.endTime != null)
+          ? DateTime(event.endTime!.year, event.endTime!.month, event.endTime!.day)
+              .difference(eventStartDate)
+              .inDays
+          : 0;
 
       if (event.isRepeating) {
-        // For repeating events, check if target day is an occurrence
-        // First, check if target day is within the repeat period
-        if (targetDay.isBefore(eventDate)) continue;
-        if (event.repeatUntil != null && targetDay.isAfter(event.repeatUntil!)) continue;
+        // For repeating multi-day events, look back by daySpan to catch
+        // occurrences that started earlier but still span into targetDay
+        final searchStart = targetDay.subtract(Duration(days: daySpan));
 
-        // Generate occurrences for just this one day to check if it matches
+        if (searchStart.isBefore(eventStartDate) && targetDay.isBefore(eventStartDate)) continue;
+        if (event.repeatUntil != null && searchStart.isAfter(event.repeatUntil!)) continue;
+
         final occurrences = RepeatService.generateOccurrences(
-          eventDate,
+          eventStartDate,
           event.repeatRule,
-          targetDay,
+          searchStart.isBefore(eventStartDate) ? eventStartDate : searchStart,
           targetDay,
         );
 
-        if (occurrences.isNotEmpty) {
-          // Create a virtual instance of the event with the target date
-          eventsOnDay.add(event.copyWithDate(targetDay));
+        for (final occurrenceStart in occurrences) {
+          final occurrenceEnd = occurrenceStart.add(Duration(days: daySpan));
+          if (!targetDay.isBefore(occurrenceStart) && !targetDay.isAfter(occurrenceEnd)) {
+            eventsOnDay.add(event.copyWithDate(occurrenceStart));
+            break; // One match per event is enough for this day
+          }
         }
       } else {
-        // Non-repeating event: check if target day matches the event date
-        if (targetDay.isAtSameMomentAs(eventDate)) {
+        // Non-repeating event: check if targetDay falls within startDate..endDate
+        final eventEndDate = (event.endTime != null)
+            ? DateTime(event.endTime!.year, event.endTime!.month, event.endTime!.day)
+            : eventStartDate;
+
+        if (!targetDay.isBefore(eventStartDate) && !targetDay.isAfter(eventEndDate)) {
           eventsOnDay.add(event);
         }
       }

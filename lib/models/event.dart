@@ -32,6 +32,22 @@ class Event {
 
   bool get hasDuration => startTime != null && endTime != null;
 
+  /// Returns true if the event spans multiple calendar days
+  bool get isMultiDay {
+    if (startTime == null || endTime == null) return false;
+    final startDate = DateTime(startTime!.year, startTime!.month, startTime!.day);
+    final endDate = DateTime(endTime!.year, endTime!.month, endTime!.day);
+    return endDate.isAfter(startDate);
+  }
+
+  /// Number of calendar days this event spans (1 for same-day, 2 for overnight, etc.)
+  int get durationInDays {
+    if (startTime == null || endTime == null) return 1;
+    final startDate = DateTime(startTime!.year, startTime!.month, startTime!.day);
+    final endDate = DateTime(endTime!.year, endTime!.month, endTime!.day);
+    return endDate.difference(startDate).inDays + 1;
+  }
+
   String get timeRangeDisplay {
     if (startTime == null && endTime == null) {
       return 'TBA';
@@ -135,7 +151,8 @@ class Event {
     );
   }
 
-  /// Creates a copy of this event with a new date, preserving the time of day.
+  /// Creates a copy of this event with a new start date, preserving the time of day
+  /// and the duration offset for multi-day events.
   /// Used for generating virtual occurrence instances for display.
   Event copyWithDate(DateTime newDate) {
     DateTime? newStartTime;
@@ -153,14 +170,30 @@ class Event {
     }
 
     if (endTime != null) {
-      newEndTime = DateTime(
-        newDate.year,
-        newDate.month,
-        newDate.day,
-        endTime!.hour,
-        endTime!.minute,
-        endTime!.second,
-      );
+      if (startTime != null) {
+        // Preserve the day offset between original start and end dates
+        final originalStartDate = DateTime(startTime!.year, startTime!.month, startTime!.day);
+        final originalEndDate = DateTime(endTime!.year, endTime!.month, endTime!.day);
+        final dayOffset = originalEndDate.difference(originalStartDate).inDays;
+        final newEndDate = newDate.add(Duration(days: dayOffset));
+        newEndTime = DateTime(
+          newEndDate.year,
+          newEndDate.month,
+          newEndDate.day,
+          endTime!.hour,
+          endTime!.minute,
+          endTime!.second,
+        );
+      } else {
+        newEndTime = DateTime(
+          newDate.year,
+          newDate.month,
+          newDate.day,
+          endTime!.hour,
+          endTime!.minute,
+          endTime!.second,
+        );
+      }
     }
 
     return copyWith(

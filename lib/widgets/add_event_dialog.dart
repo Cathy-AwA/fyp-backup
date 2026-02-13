@@ -179,8 +179,10 @@ class _AddEventDialogState extends State<AddEventDialog> {
                           onDateChanged: (date) {
                             setState(() {
                               _selectedStartDate = normalizeDate(date);
-                              // Auto-set end date to same as start date (single-day events only)
-                              _selectedEndDate = normalizeDate(date);
+                              // Auto-set end date if not yet set or if it's before the new start
+                              if (_selectedEndDate == null || _selectedEndDate!.isBefore(_selectedStartDate!)) {
+                                _selectedEndDate = normalizeDate(date);
+                              }
                             });
                             setModalState(() {});
                           },
@@ -209,14 +211,41 @@ class _AddEventDialogState extends State<AddEventDialog> {
                           ),
                         ],
 
-                        // End Time (if not all-day) - removed end date picker, events are now single-day only
+                        // End Date Section
+                        const Divider(height: 32),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8.0),
+                          child: Text(
+                            'End Date',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        CalendarDatePicker(
+                          initialDate: normalizeDate(_selectedEndDate ?? _selectedStartDate ?? DateTime.now()),
+                          firstDate: normalizeDate(_selectedStartDate ?? DateTime.now().subtract(const Duration(days: 365))),
+                          lastDate: normalizeDate(DateTime(DateTime.now().year + 5, 12, 31)),
+                          onDateChanged: (date) {
+                            final normalized = normalizeDate(date);
+                            if (_selectedStartDate != null && normalized.isBefore(_selectedStartDate!)) {
+                              return;
+                            }
+                            setState(() {
+                              _selectedEndDate = normalized;
+                            });
+                            setModalState(() {});
+                          },
+                        ),
+
+                        // End Time (if not all-day)
                         if (!_isAllDay) ...[
-                          const Divider(height: 32),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 8.0),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8.0),
                             child: Text(
-                              'End Time (same day)',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                              _selectedEndDate != null && _selectedStartDate != null &&
+                                  !_selectedEndDate!.isAtSameMomentAs(_selectedStartDate!)
+                                ? 'End Time (on ${_selectedEndDate!.month}/${_selectedEndDate!.day})'
+                                : 'End Time (same day)',
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                           ),
                           ListTile(
@@ -325,15 +354,15 @@ class _AddEventDialogState extends State<AddEventDialog> {
       return;
     }
 
-    // Enforce single-day events: end date must equal start date
-    _selectedEndDate = _selectedStartDate;
+    // Default end date to start date if not set
+    _selectedEndDate ??= _selectedStartDate;
 
     // Build DateTime objects
     DateTime startDateTime;
     DateTime endDateTime;
 
     if (_isAllDay || (_selectedStartTime == null && _selectedEndTime == null)) {
-      // All-day event: start at 00:00, end at 23:59 on the SAME day
+      // All-day event: start at 00:00 on start date, end at 23:59 on end date
       startDateTime = DateTime(
         _selectedStartDate!.year,
         _selectedStartDate!.month,
@@ -341,15 +370,15 @@ class _AddEventDialogState extends State<AddEventDialog> {
         0,
         0,
       );
+      final endDate = _selectedEndDate ?? _selectedStartDate!;
       endDateTime = DateTime(
-        _selectedStartDate!.year,
-        _selectedStartDate!.month,
-        _selectedStartDate!.day,
+        endDate.year,
+        endDate.month,
+        endDate.day,
         23,
         59,
       );
     } else {
-      // Timed event - must be on same day
       final startTime = _selectedStartTime ?? const TimeOfDay(hour: 9, minute: 0);
       final endTime = _selectedEndTime ?? const TimeOfDay(hour: 10, minute: 0);
 
@@ -360,10 +389,11 @@ class _AddEventDialogState extends State<AddEventDialog> {
         startTime.hour,
         startTime.minute,
       );
+      final endDate = _selectedEndDate ?? _selectedStartDate!;
       endDateTime = DateTime(
-        _selectedStartDate!.year,
-        _selectedStartDate!.month,
-        _selectedStartDate!.day,
+        endDate.year,
+        endDate.month,
+        endDate.day,
         endTime.hour,
         endTime.minute,
       );
@@ -563,7 +593,11 @@ class _AddEventDialogState extends State<AddEventDialog> {
 
   String _getDateLabel() {
     if (_selectedStartDate != null) {
-      return '${_selectedStartDate!.month}/${_selectedStartDate!.day}';
+      final startLabel = '${_selectedStartDate!.month}/${_selectedStartDate!.day}';
+      if (_selectedEndDate != null && !_selectedEndDate!.isAtSameMomentAs(_selectedStartDate!)) {
+        return '$startLabel-${_selectedEndDate!.month}/${_selectedEndDate!.day}';
+      }
+      return startLabel;
     }
     return 'Date';
   }
