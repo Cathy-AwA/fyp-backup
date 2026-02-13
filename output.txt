@@ -1,0 +1,3 @@
+The `_getDateLabel()` function in `lib/widgets/edit_task_dialog.dart` has been modified to display the full date (year/month/day) for the task deadline. This should provide clearer feedback when editing the deadline date.
+
+If you continue to experience issues editing the deadline date, please provide more specific details about the steps you are taking and what you observe.

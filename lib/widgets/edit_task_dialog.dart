@@ -82,7 +82,7 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
     final date = await showDatePicker(
       context: context,
       initialDate: _selectedDeadline ?? DateTime.now(),
-      firstDate: DateTime.now().subtract(const Duration(days: 1)),
+      firstDate: DateTime(1900),
       lastDate: DateTime(DateTime.now().year + 5),
     );
     if (date == null || !mounted) return;
@@ -414,7 +414,7 @@ class _EditTaskDialogState extends State<EditTaskDialog> {
 
   String _getDateLabel() {
     if (_selectedDeadline != null) {
-      return '${_selectedDeadline!.month}/${_selectedDeadline!.day}';
+      return '${_selectedDeadline!.year}/${_selectedDeadline!.month.toString().padLeft(2, '0')}/${_selectedDeadline!.day.toString().padLeft(2, '0')}';
     }
     return 'Date';
   }
